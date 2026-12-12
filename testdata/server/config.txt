@@ -1,0 +1,3 @@
+server_name = changeproof-test
+ssh_port = 2222
+firewall = enabled

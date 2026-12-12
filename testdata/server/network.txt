@@ -1,0 +1,3 @@
+interface = Ethernet
+ip_mode = DHCP
+dns = automatic

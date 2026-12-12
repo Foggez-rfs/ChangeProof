@@ -1,0 +1,34 @@
+# Скомпилированные файлы
+*.exe
+*.dll
+*.so
+*.out
+
+# Go dependencies
+/vendor/
+
+# IDE
+.vscode/
+
+# Секреты
+.env
+.env.*
+!.env.example
+
+# Ключи и сертификаты
+keys/
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Логи
+*.log
+
+# Локальные базы данных
+*.db
+*.sqlite
+*.sqlite3
+
+# Локальные снимки
+testdata/snapshots/
