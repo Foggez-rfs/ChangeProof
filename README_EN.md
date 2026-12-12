@@ -1,70 +1,83 @@
 # ChangeProof
 
-**A tool for verifying configuration changes in IT infrastructure.**
+**ChangeProof** is a tool for detecting and verifying changes in files and IT infrastructure state.
 
-ChangeProof is a Go-based project focused on tracking and verifying configuration changes on servers.
+The project is written in Go and is designed to help system administrators monitor integrity and track changes.
 
-The idea is simple: before changing a system, we should know its current state. After the change, we should be able to check what actually changed and whether the result matches the original plan.
+> Current version: **v1.0.0 — First Official Release**
 
-## Why ChangeProof?
+## Features
 
-Server administration often involves changes that may affect other parts of a system.
+- **Baseline:** Create a baseline snapshot of a file structure.
+- **File Scanning:** Scan files and directories.
+- **Change Detection:** Detect modified, deleted, and newly created files.
+- **Integrity Verification:** Verify Baseline integrity.
+- **Digital Signatures:** Cryptographic signing using Ed25519.
+- **Reporting:** Generate reports containing verification results.
+- **System Collector:** Basic Windows and Linux system information collection.
+- **Web Interface:** Local web dashboard.
 
-For example:
-- SSH configuration updates;
-- network configuration changes;
-- service configuration updates;
-- modifications to system files.
+## How It Works
 
-A command completing successfully does not necessarily mean that the system is in the expected state.
+The core workflow consists of three stages:
 
-ChangeProof is being developed to make infrastructure changes easier to understand, compare, and verify.
-
-## How is it supposed to work?
-
-The core concept is based on three system states:
-
-1. **BEFORE** — the system state before a change.
-2. **EXPECTED** — the desired state defined in advance.
-3. **AFTER** — the actual system state after the change.
-
-The system is intended to compare these states, identify unexpected differences, and generate a clear report.
-
-## Development Goals
-
-The project currently focuses on the following areas:
-
-- Collecting system information.
-- Creating configuration snapshots.
-- Comparing system states.
-- Verifying expected results.
-- Detecting unexpected changes.
-- Generating reports.
-- Checking the integrity of collected data.
-
-In the future, ChangeProof is intended to evolve into a hybrid infrastructure management and verification system. The goal is to help administrators plan, apply, and verify server configuration changes.
-
-## Current Status
-
-ChangeProof is in an early stage of development.
-
-The current implementation includes initial versions of:
-
-- File scanning.
-- Snapshot creation.
-- State comparison.
-- Change verification.
-- Data integrity checks.
-- Basic system information collection.
-- Unit tests.
-
-Many features are still under development. The current version is not intended for managing production corporate infrastructure.
+1. Create a Baseline representing the initial state.
+2. Scan the current state and compare it with the Baseline.
+3. Generate a report describing detected changes.
 
 ## Technologies
 
-- **Go** — primary programming language.
-- **Git** — version control.
-- **GitHub** — source code hosting.
+- Go
+- HTML
+- CSS
+- JavaScript
+- Ed25519
+- SHA-256
+
+## Supported Platforms
+
+- Windows
+- Linux
+
+Version `v1.0.0` includes a ready-to-use Windows x64 executable. Linux support exists in selected components, but a separate Linux release binary is not provided yet.
+
+## Installation
+
+Download `changeproof-windows-amd64.exe` from the Releases section.
+
+[Download ChangeProof v1.0.0](https://github.com/Foggez-rfs/ChangeProof/releases/tag/v1.0.0)
+
+Open PowerShell in the download directory and run:
+
+```powershell
+.\changeproof-windows-amd64.exe
+```
+
+## Commands
+
+```powershell
+.\changeproof-windows-amd64.exe init-key
+.\changeproof-windows-amd64.exe snapshot
+.\changeproof-windows-amd64.exe verify
+.\changeproof-windows-amd64.exe web
+```
+
+- `init-key` — Generate a cryptographic key pair.
+- `snapshot` — Create and sign a Baseline.
+- `verify` — Verify the signature and detect changes.
+- `web` — Start the local web interface.
+
+## Download Integrity
+
+The release includes `SHA256SUMS.txt`.
+
+To calculate the executable's SHA-256 hash in PowerShell:
+
+```powershell
+Get-FileHash .\changeproof-windows-amd64.exe -Algorithm SHA256
+```
+
+Compare the result with the value in `SHA256SUMS.txt`.
 
 ## Project Structure
 
@@ -82,42 +95,42 @@ ChangeProof/
 │   ├── scanner/
 │   ├── session/
 │   ├── snapshot/
-│   └── storage/
+│   ├── storage/
+│   └── web/
 ├── testdata/
-├── .gitignore
-├── go.mod
-└── README.md
+└── web/
+    ├── static/
+    └── templates/
 ```
 
-## Getting Started
+## Project Status
 
-Make sure Go is installed on your system.
+ChangeProof is in its early development stage.
 
-Build the project:
+Version 1.0.0 provides the foundational mechanisms for snapshot creation, change detection, and cryptographic Baseline verification.
 
-```powershell
-go build -o changeproof.exe ./cmd/changeproof
-```
+The following features are not implemented yet:
 
-Run the tests:
-
-```powershell
-go test ./...
-```
+- Remote server connections.
+- Full server configuration management.
+- Centralized data storage.
+- Automated configuration changes.
+- Full integration between the web dashboard and operational data.
 
 ## Development Principles
 
-The project follows several development principles:
+- Predictable behavior.
+- Verifiable results.
+- Minimal unnecessary dependencies.
+- Modular architecture.
+- Data integrity.
 
-- Readable and maintainable code.
-- Predictable system behavior.
-- Verification of results, not just execution status.
-- Security-conscious handling of configuration data.
-- Gradual and controlled feature development.
-- Testing before introducing new functionality.
+## License
+
+The project license will be specified separately after it has been selected.
 
 ## Author
 
 **Foggez-rfs**
 
-ChangeProof is an independent development project. It is being built step by step, starting with basic configuration verification and moving toward a more complete infrastructure administration and verification system.
+GitHub: https://github.com/Foggez-rfs
