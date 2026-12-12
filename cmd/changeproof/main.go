@@ -11,6 +11,7 @@ import (
 	"changeproof/internal/scanner"
 	"changeproof/internal/snapshot"
 	"changeproof/internal/storage"
+	webserver "changeproof/internal/web"
 )
 
 const (
@@ -30,58 +31,93 @@ func main() {
 	switch os.Args[1] {
 	case "init-key":
 		createKeys()
+
 	case "snapshot":
 		createSnapshot()
+
 	case "verify":
 		verifySnapshot()
+
+	case "web":
+		if err := webserver.Start(); err != nil {
+			fmt.Println("Ошибка запуска веб-интерфейса:", err)
+			os.Exit(1)
+		}
+
 	default:
 		fmt.Println("Неизвестная команда:", os.Args[1])
 		printUsage()
 	}
 }
 
+func printUsage() {
+	fmt.Println("ChangeProof — система проверки изменений IT-инфраструктуры")
+	fmt.Println()
+	fmt.Println("Команды:")
+	fmt.Println("  changeproof init-key  — создать пару ключей")
+	fmt.Println("  changeproof snapshot  — создать и подписать Baseline")
+	fmt.Println("  changeproof verify    — проверить подпись и изменения")
+	fmt.Println("  changeproof web       — запустить веб-интерфейс")
+}
+
 func createKeys() {
-	err := integrity.GenerateKeyPair(privateKeyPath, publicKeyPath)
-	if err != nil {
+	if err := integrity.GenerateKeyPair(privateKeyPath, publicKeyPath); err != nil {
 		fmt.Println("Ошибка создания ключей:", err)
-		os.Exit(1)
+		return
 	}
 
 	fmt.Println("Пара ключей успешно создана.")
-	fmt.Println("Открытый ключ:", publicKeyPath)
-	fmt.Println("Закрытый ключ:", privateKeyPath)
-	fmt.Println("Сохраните резервную копию закрытого ключа в безопасном месте.")
 }
 
 func createSnapshot() {
-	foundFiles, err := scanner.ScanFiles(rootDirectory)
+	baseline, err := buildBaseline(rootDirectory)
 	if err != nil {
-		fmt.Println("Ошибка поиска файлов:", err)
-		os.Exit(1)
+		fmt.Println("Ошибка создания снимка:", err)
+		return
 	}
 
-	foundDirectories, err := scanner.ScanDirectories(rootDirectory)
-	if err != nil {
-		fmt.Println("Ошибка поиска директорий:", err)
-		os.Exit(1)
+	if err := storage.SaveSnapshot(baseline, snapshotPath); err != nil {
+		fmt.Println("Ошибка сохранения Baseline:", err)
+		return
 	}
 
+	if err := integrity.SignFile(snapshotPath, privateKeyPath, signaturePath); err != nil {
+		fmt.Println("Ошибка подписания Baseline:", err)
+		return
+	}
+
+	fmt.Println("Baseline успешно создан и подписан.")
+	fmt.Printf("Файлов: %d\n", len(baseline.Files))
+	fmt.Printf("Директорий: %d\n", len(baseline.Directories))
+}
+
+func buildBaseline(rootPath string) (snapshot.Baseline, error) {
 	baseline := snapshot.Baseline{
-		CreatedAt:   time.Now(),
-		RootPath:    rootDirectory,
-		Files:       make([]snapshot.FileSnapshot, 0, len(foundFiles)),
-		Directories: make([]snapshot.DirectorySnapshot, 0, len(foundDirectories)),
+		CreatedAt: time.Now(),
+		RootPath:  rootPath,
+	}
+
+	foundFiles, err := scanner.ScanFiles(rootPath)
+	if err != nil {
+		return snapshot.Baseline{}, fmt.Errorf("ошибка сканирования файлов: %w", err)
 	}
 
 	for _, filePath := range foundFiles {
-		fileSnapshot, err := snapshot.CalculateHash(filePath)
+		file, err := snapshot.CalculateHash(filePath)
 		if err != nil {
-			fmt.Println("Ошибка создания снимка файла:", err)
-			os.Exit(1)
+			return snapshot.Baseline{}, fmt.Errorf(
+				"ошибка обработки файла %s: %w",
+				filePath,
+				err,
+			)
 		}
 
-		baseline.Files = append(baseline.Files, fileSnapshot)
-		fmt.Println("Файл добавлен:", filePath)
+		baseline.Files = append(baseline.Files, file)
+	}
+
+	foundDirectories, err := scanner.ScanDirectories(rootPath)
+	if err != nil {
+		return snapshot.Baseline{}, fmt.Errorf("ошибка сканирования директорий: %w", err)
 	}
 
 	for _, directoryPath := range foundDirectories {
@@ -91,58 +127,25 @@ func createSnapshot() {
 				DirectoryPath: directoryPath,
 			},
 		)
-
-		fmt.Println("Директория добавлена:", directoryPath)
 	}
 
-	if err := storage.SaveSnapshot(baseline, snapshotPath); err != nil {
-		fmt.Println("Ошибка сохранения Baseline:", err)
-		os.Exit(1)
-	}
-
-	if err := integrity.SignFile(snapshotPath, privateKeyPath, signaturePath); err != nil {
-		fmt.Println("Ошибка подписи Baseline:", err)
-		os.Exit(1)
-	}
-
-	fmt.Println()
-	fmt.Println("Baseline успешно создан и подписан.")
-	fmt.Println("Файлов:", len(baseline.Files))
-	fmt.Println("Директорий:", len(baseline.Directories))
-	fmt.Println("Снимок:", snapshotPath)
-	fmt.Println("Подпись:", signaturePath)
+	return baseline, nil
 }
 
 func verifySnapshot() {
 	if err := integrity.VerifyFile(snapshotPath, publicKeyPath, signaturePath); err != nil {
-		fmt.Println("Проверка подлинности Baseline не пройдена:")
-		fmt.Println(err)
-		os.Exit(1)
+		fmt.Println("Проверка подписи не пройдена:", err)
+		return
 	}
-
-	fmt.Println("Подпись Baseline действительна.")
 
 	baseline, err := storage.LoadSnapshot(snapshotPath)
 	if err != nil {
 		fmt.Println("Ошибка загрузки Baseline:", err)
-		os.Exit(1)
+		return
 	}
 
 	results := checker.CheckSnapshot(baseline)
+
+	fmt.Println("Проверка завершена.")
 	reporter.PrintReport(results)
-
-	for _, result := range results {
-		if result.Status != checker.StatusMatched {
-			os.Exit(1)
-		}
-	}
-}
-
-func printUsage() {
-	fmt.Println("ChangeProof — проверка изменений IT-инфраструктуры")
-	fmt.Println()
-	fmt.Println("Команды:")
-	fmt.Println("  changeproof init-key  — создать пару ключей")
-	fmt.Println("  changeproof snapshot  — создать и подписать Baseline")
-	fmt.Println("  changeproof verify    — проверить подпись и изменения")
 }

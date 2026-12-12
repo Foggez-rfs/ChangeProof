@@ -1,0 +1,289 @@
+
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#111827">
+    <title>ChangeProof — Панель управления</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+    <div class="app">
+        <aside class="sidebar">
+            <div class="brand">
+                <div class="brand-icon">CP</div>
+                <div>
+                    <h1>ChangeProof</h1>
+                    <span>Контроль изменений</span>
+                </div>
+            </div>
+
+            <div class="nav-caption">РАБОЧАЯ ОБЛАСТЬ</div>
+            <nav class="navigation">
+                <button class="nav-item active" data-page="dashboard">
+                    <span class="nav-icon">▦</span> Главная панель
+                </button>
+                <button class="nav-item" data-page="servers">
+                    <span class="nav-icon">▣</span> Серверы
+                </button>
+                <button class="nav-item" data-page="requests">
+                    <span class="nav-icon">⇄</span> Запросы на изменения
+                </button>
+                <button class="nav-item" data-page="sessions">
+                    <span class="nav-icon">◷</span> Рабочие сессии
+                </button>
+                <button class="nav-item" data-page="verification">
+                    <span class="nav-icon">✓</span> Проверка изменений
+                </button>
+            </nav>
+
+            <div class="nav-caption">СИСТЕМА</div>
+            <nav class="navigation">
+                <button class="nav-item" data-page="audit">
+                    <span class="nav-icon">≡</span> Журнал действий
+                </button>
+                <button class="nav-item" data-page="settings">
+                    <span class="nav-icon">⚙</span> Настройки
+                </button>
+            </nav>
+
+            <div class="sidebar-bottom">
+                <div class="connection-indicator">
+                    <span class="status-dot"></span>
+                    Локальная система
+                </div>
+                <div class="version">ChangeProof · Версия 0.1.0</div>
+            </div>
+        </aside>
+
+        <main class="main-content">
+            <header class="topbar">
+                <div>
+                    <div class="breadcrumb">ChangeProof / <span id="current-section">Главная панель</span></div>
+                    <div class="topbar-subtitle">Рабочее пространство администратора</div>
+                </div>
+                <div class="user-profile">
+                    <div class="avatar">А</div>
+                    <div>
+                        <strong>Администратор</strong>
+                        <span>Локальный пользователь</span>
+                    </div>
+                </div>
+            </header>
+
+            <div class="content">
+                <section class="page-section active" id="page-dashboard">
+                    <div class="page-heading">
+                        <div>
+                            <h2>Главная панель</h2>
+                            <p>Общая информация о состоянии ChangeProof.</p>
+                        </div>
+                        <span class="demo-label">Демонстрационный режим</span>
+                    </div>
+
+                    <div class="stats-grid">
+                        <article class="stat-card">
+                            <div class="stat-label">Серверы</div>
+                            <div class="stat-value">0</div>
+                            <div class="stat-description">Подключённых серверов</div>
+                        </article>
+                        <article class="stat-card">
+                            <div class="stat-label">Запросы на изменения</div>
+                            <div class="stat-value">0</div>
+                            <div class="stat-description">Всего зарегистрировано</div>
+                        </article>
+                        <article class="stat-card">
+                            <div class="stat-label">Рабочие сессии</div>
+                            <div class="stat-value">0</div>
+                            <div class="stat-description">Активных сессий</div>
+                        </article>
+                        <article class="stat-card">
+                            <div class="stat-label">Проверки</div>
+                            <div class="stat-value">0</div>
+                            <div class="stat-description">Выполненных проверок</div>
+                        </article>
+                    </div>
+
+                    <div class="dashboard-grid">
+                        <article class="panel">
+                            <div class="panel-heading">
+                                <div>
+                                    <h3>Последние изменения</h3>
+                                    <p>Недавно зарегистрированные операции</p>
+                                </div>
+                            </div>
+                            <div class="empty-state">
+                                <div class="empty-icon">◷</div>
+                                <strong>Пока нет изменений</strong>
+                                <span>Здесь появятся зарегистрированные запросы.</span>
+                            </div>
+                        </article>
+
+                        <article class="panel">
+                            <div class="panel-heading">
+                                <div>
+                                    <h3>Состояние системы</h3>
+                                    <p>Основные компоненты</p>
+                                </div>
+                            </div>
+                            <div class="system-list">
+                                <div class="system-row">
+                                    <span>Веб-интерфейс</span>
+                                    <span class="state state-online">Работает</span>
+                                </div>
+                                <div class="system-row">
+                                    <span>Ядро ChangeProof</span>
+                                    <span class="state state-pending">Не подключено</span>
+                                </div>
+                                <div class="system-row">
+                                    <span>База данных</span>
+                                    <span class="state state-pending">Не подключена</span>
+                                </div>
+                                <div class="system-row">
+                                    <span>Агенты</span>
+                                    <span class="state state-pending">Не настроены</span>
+                                </div>
+                            </div>
+                        </article>
+                    </div>
+
+                    <article class="panel workflow-panel">
+                        <div class="panel-heading">
+                            <div>
+                                <h3>Как работает ChangeProof</h3>
+                                <p>Основной процесс контроля изменений</p>
+                            </div>
+                        </div>
+                        <div class="workflow">
+                            <div class="workflow-step">
+                                <span>01</span>
+                                <strong>Запрос</strong>
+                                <small>Описание изменения</small>
+                            </div>
+                            <div class="workflow-arrow">→</div>
+                            <div class="workflow-step">
+                                <span>02</span>
+                                <strong>До изменения</strong>
+                                <small>Исходный снимок</small>
+                            </div>
+                            <div class="workflow-arrow">→</div>
+                            <div class="workflow-step">
+                                <span>03</span>
+                                <strong>После изменения</strong>
+                                <small>Фактическое состояние</small>
+                            </div>
+                            <div class="workflow-arrow">→</div>
+                            <div class="workflow-step">
+                                <span>04</span>
+                                <strong>Проверка</strong>
+                                <small>Сравнение результатов</small>
+                            </div>
+                        </div>
+                    </article>
+                </section>
+
+                <section class="page-section" id="page-servers">
+                    <div class="page-heading">
+                        <div>
+                            <h2>Серверы</h2>
+                            <p>Управление серверами и их конфигурациями.</p>
+                        </div>
+                    </div>
+                    <article class="panel empty-state">
+                        <div class="empty-icon">▣</div>
+                        <strong>Серверы пока не добавлены</strong>
+                        <span>Здесь будет список серверов, подключённых к ChangeProof.</span>
+                    </article>
+                </section>
+
+                <section class="page-section" id="page-requests">
+                    <div class="page-heading">
+                        <div>
+                            <h2>Запросы на изменения</h2>
+                            <p>Планирование и регистрация изменений инфраструктуры.</p>
+                        </div>
+                    </div>
+                    <article class="panel empty-state">
+                        <div class="empty-icon">⇄</div>
+                        <strong>Запросов пока нет</strong>
+                        <span>Здесь будут храниться планы изменений.</span>
+                    </article>
+                </section>
+
+                <section class="page-section" id="page-sessions">
+                    <div class="page-heading">
+                        <div>
+                            <h2>Рабочие сессии</h2>
+                            <p>История и состояние работ администратора.</p>
+                        </div>
+                    </div>
+                    <article class="panel empty-state">
+                        <div class="empty-icon">◷</div>
+                        <strong>Рабочих сессий пока нет</strong>
+                        <span>Здесь будут отображаться сессии контроля изменений.</span>
+                    </article>
+                </section>
+
+                <section class="page-section" id="page-verification">
+                    <div class="page-heading">
+                        <div>
+                            <h2>Проверка изменений</h2>
+                            <p>Сопоставление ожидаемого и фактического состояния.</p>
+                        </div>
+                    </div>
+                    <article class="panel empty-state">
+                        <div class="empty-icon">✓</div>
+                        <strong>Результатов пока нет</strong>
+                        <span>Здесь будут отображаться результаты проверок.</span>
+                    </article>
+                </section>
+
+                <section class="page-section" id="page-audit">
+                    <div class="page-heading">
+                        <div>
+                            <h2>Журнал действий</h2>
+                            <p>История действий пользователей и системы.</p>
+                        </div>
+                    </div>
+                    <article class="panel empty-state">
+                        <div class="empty-icon">≡</div>
+                        <strong>Журнал пока пуст</strong>
+                        <span>Здесь будут регистрироваться действия в системе.</span>
+                    </article>
+                </section>
+
+                <section class="page-section" id="page-settings">
+                    <div class="page-heading">
+                        <div>
+                            <h2>Настройки</h2>
+                            <p>Параметры работы ChangeProof.</p>
+                        </div>
+                    </div>
+                    <article class="panel">
+                        <h3>Основная информация</h3>
+                        <div class="system-row">
+                            <span>Название системы</span>
+                            <strong>ChangeProof</strong>
+                        </div>
+                        <div class="system-row">
+                            <span>Язык интерфейса</span>
+                            <strong>Русский</strong>
+                        </div>
+                        <div class="system-row">
+                            <span>Режим работы</span>
+                            <strong>Локальный</strong>
+                        </div>
+                    </article>
+                </section>
+
+                <footer class="footer">
+                    ChangeProof · Система контроля изменений инфраструктуры
+                </footer>
+            </div>
+        </main>
+    </div>
+
+    <script src="/static/js/app.js"></script>
+</body>
+</html>
