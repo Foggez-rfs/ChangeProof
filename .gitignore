@@ -1,34 +1,50 @@
+
 # Скомпилированные файлы
 *.exe
+*.exe~
 *.dll
 *.so
+*.dylib
 *.out
 
 # Go dependencies
 /vendor/
 
+# Go workspace
+go.work
+go.work.sum
+
+# Test artifacts
+*.test
+coverage.html
+coverage.txt
+coverage.xml
+*.coverprofile
+profile.cov
+
 # IDE
 .vscode/
+.idea/
 
-# Секреты
+# Environment variables and secrets
 .env
 .env.*
 !.env.example
 
-# Ключи и сертификаты
+# Keys and certificates
 keys/
 *.pem
 *.key
 *.p12
 *.pfx
 
-# Логи
+# Logs
 *.log
 
-# Локальные базы данных
+# Local databases
 *.db
 *.sqlite
 *.sqlite3
 
-# Локальные снимки
+# Local snapshots
 testdata/snapshots/
