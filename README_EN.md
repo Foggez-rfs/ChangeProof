@@ -16,14 +16,20 @@ Designed for system administrators.
 
 ## Installation
 
-Download the Windows x64 build:
+There is no stable public build yet: the `v1.0.0` GitHub release is still a draft.
 
-[**ChangeProof v1.0.0 — Download**](https://github.com/Foggez-rfs/ChangeProof/releases/tag/v1.0.0)
-
-Run using PowerShell:
+To build from source, Go 1.27 or newer is required:
 
 ```powershell
-.\changeproof-windows-amd64.exe
+go build -o changeproof.exe ./cmd/changeproof
+```
+
+Commands use relative paths for data and keys, so run the program from the repository root:
+
+```powershell
+.\changeproof.exe init-key
+.\changeproof.exe snapshot
+.\changeproof.exe verify
 ```
 
 ## Commands
@@ -41,9 +47,20 @@ Go · HTML · CSS · JavaScript · Ed25519 · SHA-256
 
 ## Status
 
-**v1.0.0 — First Official Release.**
+**Early development.** `v1.0.0` is still a draft, not a published stable release.
 
-The project is in early development. Remote server management and automated configuration changes are not implemented yet.
+The web interface is currently a demo. Remote state collection and server management are not implemented; automated configuration changes are not planned in the current roadmap.
+
+## Roadmap
+
+Indicative roadmap through April 1, 2027; dates and scope may change based on validation results.
+
+- **December 2026 – January 2027:** configurable paths and a more reliable CLI; safer key, baseline, and error handling; expanded tests.
+- **February 2027:** integrate Linux and Windows system collection, improve state comparison, and connect the web interface to real data.
+- **March 2027:** limited, secure remote collection from explicitly registered nodes; CI, verifiable builds, and documentation.
+- **By April 1, 2027:** stabilization, cross-platform validation, and a public release if quality and security criteria are met.
+
+The roadmap does not include AI features, automated configuration changes, or arbitrary command execution on remote servers.
 
 ## Author
 
