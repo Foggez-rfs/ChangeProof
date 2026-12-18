@@ -16,10 +16,10 @@ jobs:
     runs-on: windows-latest
     steps:
       - name: Check out source
-        uses: actions/checkout@v7
+        uses: actions/checkout@v4
 
       - name: Set up Go
-        uses: actions/setup-go@v7
+        uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
           cache: false
@@ -33,7 +33,7 @@ jobs:
           "$hash  changeproof-windows-amd64.exe" | Set-Content -Encoding ascii dist/SHA256SUMS.txt
 
       - name: Upload Windows build
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v4
         with:
           name: changeproof-windows-amd64
           path: |
