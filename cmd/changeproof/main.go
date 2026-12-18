@@ -1,11 +1,13 @@
 package main
 
 import (
+	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"changeproof/internal/checker"
@@ -27,17 +29,18 @@ const (
 )
 
 type cliPaths struct {
-	RootDirectory  string
-	SnapshotPath   string
-	SignaturePath  string
-	PrivateKeyPath string
-	PublicKeyPath  string
-	PinPath        string
-	BackupDir      string
-	Address        string
-	ReportPath     string
-	CreatePin      bool
-	ScopePath      string
+	RootDirectory      string
+	SnapshotPath       string
+	SignaturePath      string
+	PrivateKeyPath     string
+	PublicKeyPath      string
+	PinPath            string
+	TrustedFingerprint string
+	BackupDir          string
+	Address            string
+	ReportPath         string
+	CreatePin          bool
+	ScopePath          string
 }
 
 func defaultPaths() cliPaths {
@@ -47,7 +50,6 @@ func defaultPaths() cliPaths {
 		SignaturePath:  defaultSignaturePath,
 		PrivateKeyPath: defaultPrivateKeyPath,
 		PublicKeyPath:  defaultPublicKeyPath,
-		PinPath:        defaultPublicKeyPath + ".pin",
 		BackupDir:      "keys/backups",
 		Address:        "127.0.0.1:8080",
 	}
@@ -79,6 +81,12 @@ func run(args []string, stdout, stderr io.Writer) int {
 				return 1
 			}
 			fmt.Fprintf(stdout, "Открытый ключ закреплен: %s\n", paths.PinPath)
+			fingerprint, err := integrity.PublicKeyFingerprint(paths.PublicKeyPath)
+			if err != nil {
+				fmt.Fprintf(stderr, "Ключ создан, но не удалось вычислить отпечаток: %v\n", err)
+				return 1
+			}
+			fmt.Fprintf(stdout, "SHA-256 fingerprint (сохраните отдельно): %s\n", fingerprint)
 		}
 
 	case "rotate-key":
@@ -93,12 +101,21 @@ func run(args []string, stdout, stderr io.Writer) int {
 		)
 		if err != nil {
 			fmt.Fprintf(stderr, "Ошибка ротации ключей: %v\n", err)
+			if privateBackup != "" || publicBackup != "" {
+				fmt.Fprintf(stderr, "Сохраненные резервные ключи: %s %s\n", privateBackup, publicBackup)
+			}
 			return 1
 		}
 		fmt.Fprintln(stdout, "Ключевой файл успешно ротирован.")
 		fmt.Fprintf(stdout, "Резерв закрытого ключа: %s\n", privateBackup)
 		fmt.Fprintf(stdout, "Резерв открытого ключа: %s\n", publicBackup)
-		fmt.Fprintln(stdout, "Закрепленный отпечаток требует явного обновления после проверки новой пары.")
+		fingerprint, err := integrity.PublicKeyFingerprint(paths.PublicKeyPath)
+		if err != nil {
+			fmt.Fprintf(stderr, "Ключи ротированы, но не удалось вычислить новый fingerprint: %v\n", err)
+			return 1
+		}
+		fmt.Fprintf(stdout, "Новый SHA-256 fingerprint: %s\n", fingerprint)
+		fmt.Fprintln(stdout, "Обновляйте доверенный fingerprint только после проверки новой пары по независимому каналу.")
 
 	case "snapshot":
 		paths, err := parseSnapshotArgs(args[1:], stderr)
@@ -151,7 +168,7 @@ func printUsage(output io.Writer) {
 	fmt.Fprintln(output)
 	fmt.Fprintln(output, "Параметры:")
 	fmt.Fprintln(output, "  snapshot: --root, --baseline, --signature, --private-key, --scope")
-	fmt.Fprintln(output, "  verify:   --baseline, --signature, --public-key, --pin-file, --report, --scope")
+	fmt.Fprintln(output, "  verify:   --baseline, --signature, --public-key, --pin-file или --trusted-key-sha256, --report, --scope")
 	fmt.Fprintln(output, "  init-key: --private-key, --public-key, --pin-file, --pin")
 	fmt.Fprintln(output, "  rotate:   --private-key, --public-key, --backup-dir")
 	fmt.Fprintln(output, "  web:      --address")
@@ -163,13 +180,16 @@ func parseInitKeyArgs(args []string, stderr io.Writer) (cliPaths, error) {
 	flags.SetOutput(stderr)
 	flags.StringVar(&paths.PrivateKeyPath, "private-key", paths.PrivateKeyPath, "Путь к закрытому ключу")
 	flags.StringVar(&paths.PublicKeyPath, "public-key", paths.PublicKeyPath, "Путь к открытому ключу")
-	flags.StringVar(&paths.PinPath, "pin-file", paths.PinPath, "Путь к закрепленному отпечатку ключа")
+	flags.StringVar(&paths.PinPath, "pin-file", "", "Путь к файлу отпечатка")
 	flags.BoolVar(&paths.CreatePin, "pin", false, "Создать отпечаток открытого ключа")
 	if err := flags.Parse(args); err != nil {
 		return cliPaths{}, err
 	}
 	if flags.NArg() != 0 {
 		return cliPaths{}, fmt.Errorf("неожиданные параметры: %v", flags.Args())
+	}
+	if paths.PinPath == "" {
+		paths.PinPath = paths.PublicKeyPath + ".pin"
 	}
 	return paths, nil
 }
@@ -230,7 +250,8 @@ func parseVerifyArgs(args []string, stderr io.Writer) (cliPaths, error) {
 	flags.StringVar(&paths.SnapshotPath, "baseline", paths.SnapshotPath, "Путь Baseline")
 	flags.StringVar(&paths.SignaturePath, "signature", paths.SignaturePath, "Путь подписи Baseline")
 	flags.StringVar(&paths.PublicKeyPath, "public-key", paths.PublicKeyPath, "Путь к открытому ключу")
-	flags.StringVar(&paths.PinPath, "pin-file", paths.PinPath, "Путь к закрепленному отпечатку ключа")
+	flags.StringVar(&paths.PinPath, "pin-file", paths.PinPath, "Путь к отдельно защищенному файлу отпечатка")
+	flags.StringVar(&paths.TrustedFingerprint, "trusted-key-sha256", "", "Доверенный SHA-256 отпечаток, полученный из внешнего источника")
 	flags.StringVar(&paths.ReportPath, "report", paths.ReportPath, "Путь JSON-отчета")
 	flags.StringVar(&paths.ScopePath, "scope", paths.ScopePath, "Путь JSON scope-файла")
 	if err := flags.Parse(args); err != nil {
@@ -295,23 +316,41 @@ func createKeys(output io.Writer, privateKeyPath, publicKeyPath string) error {
 }
 
 func createSnapshot(output io.Writer, paths cliPaths) error {
+	var err error
+	paths.SnapshotPath, err = filepath.Abs(paths.SnapshotPath)
+	if err != nil {
+		return fmt.Errorf("не удалось нормализовать путь Baseline: %w", err)
+	}
+	paths.SignaturePath, err = filepath.Abs(paths.SignaturePath)
+	if err != nil {
+		return fmt.Errorf("не удалось нормализовать путь подписи: %w", err)
+	}
+
 	baseline, err := buildBaseline(paths.RootDirectory)
 	if err != nil {
 		return err
 	}
 
-	saveDirectory := filepath.Dir(paths.SnapshotPath)
-	if err := os.MkdirAll(saveDirectory, 0755); err != nil {
-		return fmt.Errorf("не удалось создать директорию снимка: %w", err)
+	if err := recoverSnapshotPair(paths.SnapshotPath, paths.SignaturePath); err != nil {
+		return fmt.Errorf("не удалось восстановить транзакцию Baseline: %w", err)
 	}
 
-	nextBaseline, err := reserveTemporaryPath(saveDirectory, ".baseline-next-")
+	baselineDirectory := filepath.Dir(paths.SnapshotPath)
+	signatureDirectory := filepath.Dir(paths.SignaturePath)
+	if err := os.MkdirAll(baselineDirectory, 0755); err != nil {
+		return fmt.Errorf("не удалось создать директорию снимка: %w", err)
+	}
+	if err := os.MkdirAll(signatureDirectory, 0755); err != nil {
+		return fmt.Errorf("не удалось создать директорию подписи: %w", err)
+	}
+
+	nextBaseline, err := reserveTemporaryPath(baselineDirectory, ".baseline-next-")
 	if err != nil {
 		return err
 	}
 	defer os.Remove(nextBaseline)
 
-	nextSignature, err := reserveTemporaryPath(saveDirectory, ".signature-next-")
+	nextSignature, err := reserveTemporaryPath(signatureDirectory, ".signature-next-")
 	if err != nil {
 		return err
 	}
@@ -400,43 +439,73 @@ func commitSnapshotPair(
 	snapshotPath string,
 	signaturePath string,
 ) error {
-	baselineBackup, baselineExisted, err := backupExistingFile(snapshotPath)
+	if filepath.Clean(snapshotPath) == filepath.Clean(signaturePath) {
+		return fmt.Errorf("пути Baseline и подписи должны различаться")
+	}
+
+	baselineBackup, baselineExisted, err := createBackupCopy(snapshotPath)
 	if err != nil {
 		return err
 	}
 
-	signatureBackup, signatureExisted, err := backupExistingFile(signaturePath)
+	signatureBackup, signatureExisted, err := createBackupCopy(signaturePath)
 	if err != nil {
-		if baselineExisted {
-			_ = os.Rename(baselineBackup, snapshotPath)
-		}
+		_ = os.Remove(baselineBackup)
 		return err
+	}
+
+	transaction := snapshotTransaction{
+		SnapshotPath:     filepath.Clean(snapshotPath),
+		SignaturePath:    filepath.Clean(signaturePath),
+		BaselineBackup:   baselineBackup,
+		SignatureBackup:  signatureBackup,
+		BaselineExisted:  baselineExisted,
+		SignatureExisted: signatureExisted,
+	}
+
+	journalPath := snapshotPath + ".transaction"
+	if err := writeTransaction(journalPath, transaction); err != nil {
+		_ = os.Remove(baselineBackup)
+		_ = os.Remove(signatureBackup)
+		return fmt.Errorf("не удалось записать журнал транзакции: %w", err)
 	}
 
 	if err := os.Rename(nextBaseline, snapshotPath); err != nil {
-		restoreBackup(snapshotPath, baselineBackup, baselineExisted)
-		restoreBackup(signaturePath, signatureBackup, signatureExisted)
+		if recoveryErr := recoverSnapshotPair(snapshotPath, signaturePath); recoveryErr != nil {
+			return fmt.Errorf("не удалось установить новый Baseline: %v; откат не завершен: %w", err, recoveryErr)
+		}
 		return fmt.Errorf("не удалось установить новый Baseline: %w", err)
 	}
-
 	if err := os.Rename(nextSignature, signaturePath); err != nil {
-		_ = os.Remove(snapshotPath)
-		restoreBackup(snapshotPath, baselineBackup, baselineExisted)
-		restoreBackup(signaturePath, signatureBackup, signatureExisted)
+		if recoveryErr := recoverSnapshotPair(snapshotPath, signaturePath); recoveryErr != nil {
+			return fmt.Errorf("не удалось установить новую подпись: %v; откат не завершен: %w", err, recoveryErr)
+		}
 		return fmt.Errorf("не удалось установить новую подпись: %w", err)
 	}
 
-	if baselineExisted {
-		_ = os.Remove(baselineBackup)
-	}
-	if signatureExisted {
-		_ = os.Remove(signatureBackup)
+	if err := writeCommitMarker(journalPath + ".committed"); err != nil {
+		if recoveryErr := recoverSnapshotPair(snapshotPath, signaturePath); recoveryErr != nil {
+			return fmt.Errorf("не удалось зафиксировать транзакцию Baseline: %v; откат не завершен: %w", err, recoveryErr)
+		}
+		return fmt.Errorf("не удалось зафиксировать транзакцию Baseline: %w", err)
 	}
 
+	if err := recoverSnapshotPair(snapshotPath, signaturePath); err != nil {
+		return fmt.Errorf("Baseline создан, но не удалось очистить журнал транзакции: %w", err)
+	}
 	return nil
 }
 
-func backupExistingFile(path string) (backupPath string, existed bool, err error) {
+type snapshotTransaction struct {
+	SnapshotPath     string `json:"snapshot_path"`
+	SignaturePath    string `json:"signature_path"`
+	BaselineBackup   string `json:"baseline_backup,omitempty"`
+	SignatureBackup  string `json:"signature_backup,omitempty"`
+	BaselineExisted  bool   `json:"baseline_existed"`
+	SignatureExisted bool   `json:"signature_existed"`
+}
+
+func createBackupCopy(path string) (string, bool, error) {
 	if _, err := os.Lstat(path); err != nil {
 		if os.IsNotExist(err) {
 			return "", false, nil
@@ -444,29 +513,204 @@ func backupExistingFile(path string) (backupPath string, existed bool, err error
 		return "", false, fmt.Errorf("не удалось проверить существующий файл %s: %w", path, err)
 	}
 
-	backupPath, err = reserveTemporaryPath(filepath.Dir(path), "."+filepath.Base(path)+".backup-")
+	backupPath, err := reserveTemporaryPath(filepath.Dir(path), "."+filepath.Base(path)+".backup-")
 	if err != nil {
 		return "", false, err
 	}
 
-	if err := os.Rename(path, backupPath); err != nil {
+	if err := copyFileDurable(path, backupPath, 0600); err != nil {
+		_ = os.Remove(backupPath)
 		return "", false, fmt.Errorf("не удалось создать резервную копию %s: %w", path, err)
 	}
 
 	return backupPath, true, nil
 }
 
-func restoreBackup(path, backupPath string, existed bool) {
-	if !existed {
-		_ = os.Remove(path)
-		return
+func copyFileDurable(sourcePath, destinationPath string, mode os.FileMode) error {
+	content, err := os.ReadFile(sourcePath)
+	if err != nil {
+		return err
 	}
 
-	_ = os.Remove(path)
-	_ = os.Rename(backupPath, path)
+	file, err := os.OpenFile(destinationPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, mode)
+	if err != nil {
+		return err
+	}
+	if err := file.Chmod(mode); err != nil {
+		_ = file.Close()
+		return err
+	}
+	if _, err := file.Write(content); err != nil {
+		_ = file.Close()
+		return err
+	}
+	if err := file.Sync(); err != nil {
+		_ = file.Close()
+		return err
+	}
+	return file.Close()
+}
+
+func writeTransaction(journalPath string, transaction snapshotTransaction) error {
+	content, err := json.Marshal(transaction)
+	if err != nil {
+		return err
+	}
+	directory := filepath.Dir(journalPath)
+	tempFile, err := os.CreateTemp(directory, ".snapshot-transaction-*.tmp")
+	if err != nil {
+		return err
+	}
+	tempPath := tempFile.Name()
+	defer os.Remove(tempPath)
+
+	if err := tempFile.Chmod(0600); err != nil {
+		_ = tempFile.Close()
+		return err
+	}
+	if _, err := tempFile.Write(content); err != nil {
+		_ = tempFile.Close()
+		return err
+	}
+	if err := tempFile.Sync(); err != nil {
+		_ = tempFile.Close()
+		return err
+	}
+	if err := tempFile.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tempPath, journalPath)
+}
+
+func writeCommitMarker(markerPath string) error {
+	file, err := os.CreateTemp(filepath.Dir(markerPath), ".snapshot-commit-*.tmp")
+	if err != nil {
+		return err
+	}
+	tempPath := file.Name()
+	defer os.Remove(tempPath)
+	if _, err := file.WriteString("committed\n"); err != nil {
+		_ = file.Close()
+		return err
+	}
+	if err := file.Sync(); err != nil {
+		_ = file.Close()
+		return err
+	}
+	if err := file.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tempPath, markerPath)
+}
+
+func recoverSnapshotPair(snapshotPath, signaturePath string) error {
+	journalPath := snapshotPath + ".transaction"
+	content, err := os.ReadFile(journalPath)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return fmt.Errorf("не удалось прочитать журнал %s: %w", journalPath, err)
+	}
+
+	var transaction snapshotTransaction
+	if err := json.Unmarshal(content, &transaction); err != nil {
+		return fmt.Errorf("поврежден журнал транзакции %s: %w", journalPath, err)
+	}
+	if transaction.SnapshotPath != filepath.Clean(snapshotPath) ||
+		transaction.SignaturePath != filepath.Clean(signaturePath) {
+		return fmt.Errorf("пути в журнале транзакции не совпадают с текущими путями")
+	}
+	if transaction.BaselineExisted && !validTransactionBackup(snapshotPath, transaction.BaselineBackup) {
+		return fmt.Errorf("путь резервной копии baseline в журнале некорректен")
+	}
+	if transaction.SignatureExisted && !validTransactionBackup(signaturePath, transaction.SignatureBackup) {
+		return fmt.Errorf("путь резервной копии подписи в журнале некорректен")
+	}
+	if transaction.BaselineBackup != "" && !validTransactionBackup(snapshotPath, transaction.BaselineBackup) {
+		return fmt.Errorf("путь backup baseline в журнале некорректен")
+	}
+	if transaction.SignatureBackup != "" && !validTransactionBackup(signaturePath, transaction.SignatureBackup) {
+		return fmt.Errorf("путь backup подписи в журнале некорректен")
+	}
+	if !transaction.BaselineExisted && transaction.BaselineBackup != "" ||
+		!transaction.SignatureExisted && transaction.SignatureBackup != "" {
+		return fmt.Errorf("журнал транзакции содержит лишний путь резервной копии")
+	}
+
+	markerPath := journalPath + ".committed"
+	markerContent, markerErr := os.ReadFile(markerPath)
+	committed := markerErr == nil
+	if markerErr != nil && !os.IsNotExist(markerErr) {
+		return fmt.Errorf("не удалось прочитать маркер транзакции: %w", markerErr)
+	}
+	if committed && string(markerContent) != "committed\n" {
+		return fmt.Errorf("маркер транзакции поврежден")
+	}
+
+	if !committed {
+		if err := restoreTransactionFile(snapshotPath, transaction.BaselineBackup, transaction.BaselineExisted); err != nil {
+			return err
+		}
+		if err := restoreTransactionFile(signaturePath, transaction.SignatureBackup, transaction.SignatureExisted); err != nil {
+			return err
+		}
+	}
+
+	if err := os.Remove(journalPath); err != nil && !os.IsNotExist(err) {
+		return fmt.Errorf("не удалось удалить журнал транзакции: %w", err)
+	}
+	if err := os.Remove(markerPath); err != nil && !os.IsNotExist(err) {
+		return fmt.Errorf("не удалось удалить маркер транзакции: %w", err)
+	}
+	if transaction.BaselineBackup != "" {
+		if err := os.Remove(transaction.BaselineBackup); err != nil && !os.IsNotExist(err) {
+			return fmt.Errorf("не удалось удалить backup baseline: %w", err)
+		}
+	}
+	if transaction.SignatureBackup != "" {
+		if err := os.Remove(transaction.SignatureBackup); err != nil && !os.IsNotExist(err) {
+			return fmt.Errorf("не удалось удалить backup подписи: %w", err)
+		}
+	}
+	return nil
+}
+
+func restoreTransactionFile(path, backupPath string, existed bool) error {
+	if !existed {
+		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+			return fmt.Errorf("не удалось удалить новый артефакт %s: %w", path, err)
+		}
+		return nil
+	}
+	if !validTransactionBackup(path, backupPath) {
+		return fmt.Errorf("путь резервной копии не соответствует артефакту %s", path)
+	}
+
+	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+		return fmt.Errorf("не удалось удалить артефакт перед восстановлением %s: %w", path, err)
+	}
+	if err := copyFileDurable(backupPath, path, 0600); err != nil {
+		return fmt.Errorf("не удалось восстановить артефакт %s: %w", path, err)
+	}
+	return nil
+}
+
+func validTransactionBackup(path, backupPath string) bool {
+	if backupPath == "" || filepath.Dir(filepath.Clean(path)) != filepath.Dir(filepath.Clean(backupPath)) {
+		return false
+	}
+	prefix := "." + filepath.Base(path) + ".backup-"
+	return strings.HasPrefix(filepath.Base(backupPath), prefix)
 }
 
 func buildBaseline(rootPath string) (snapshot.Baseline, error) {
+	absoluteRoot, err := filepath.Abs(rootPath)
+	if err != nil {
+		return snapshot.Baseline{}, fmt.Errorf("не удалось нормализовать корневую директорию: %w", err)
+	}
+	rootPath = absoluteRoot
+
 	baseline := snapshot.Baseline{
 		CreatedAt: time.Now(),
 		RootPath:  rootPath,
@@ -514,10 +758,30 @@ func buildBaseline(rootPath string) (snapshot.Baseline, error) {
 }
 
 func verifySnapshot(output io.Writer, paths cliPaths) error {
-	if paths.PinPath != "" {
+	var err error
+	paths.SnapshotPath, err = filepath.Abs(paths.SnapshotPath)
+	if err != nil {
+		return fmt.Errorf("не удалось нормализовать путь Baseline: %w", err)
+	}
+	paths.SignaturePath, err = filepath.Abs(paths.SignaturePath)
+	if err != nil {
+		return fmt.Errorf("не удалось нормализовать путь подписи: %w", err)
+	}
+
+	if err := recoverSnapshotPair(paths.SnapshotPath, paths.SignaturePath); err != nil {
+		return fmt.Errorf("не удалось восстановить транзакцию Baseline: %w", err)
+	}
+
+	if paths.TrustedFingerprint != "" {
+		if err := integrity.VerifyPublicKeyFingerprint(paths.PublicKeyPath, paths.TrustedFingerprint); err != nil {
+			return fmt.Errorf("отказ проверки закрепленного ключа: %w", err)
+		}
+	} else if paths.PinPath != "" {
 		if err := integrity.VerifyPublicKeyPin(paths.PublicKeyPath, paths.PinPath); err != nil {
 			return fmt.Errorf("отказ проверки закрепленного ключа: %w", err)
 		}
+	} else {
+		return fmt.Errorf("для проверки требуется --trusted-key-sha256 или отдельно защищенный --pin-file")
 	}
 
 	if err := integrity.VerifyFile(paths.SnapshotPath, paths.PublicKeyPath, paths.SignaturePath); err != nil {

@@ -1,8 +1,10 @@
 package config
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -30,9 +32,18 @@ func LoadScope(path string) (Scope, error) {
 		return Scope{}, fmt.Errorf("не удалось прочитать scope-файл: %w", err)
 	}
 
+	decoder := json.NewDecoder(bytes.NewReader(content))
+	decoder.DisallowUnknownFields()
+
 	var scope Scope
-	if err := json.Unmarshal(content, &scope); err != nil {
+	if err := decoder.Decode(&scope); err != nil {
 		return Scope{}, fmt.Errorf("не удалось разобрать scope-файл: %w", err)
+	}
+	if err := decoder.Decode(new(any)); err != io.EOF {
+		if err == nil {
+			return Scope{}, fmt.Errorf("scope-файл содержит дополнительные JSON-значения")
+		}
+		return Scope{}, fmt.Errorf("не удалось разобрать конец scope-файла: %w", err)
 	}
 	if strings.TrimSpace(scope.RootDirectory) == "" {
 		return Scope{}, fmt.Errorf("scope-файл не содержит root")
@@ -44,12 +55,50 @@ func LoadScope(path string) (Scope, error) {
 		return Scope{}, fmt.Errorf("scope-файл не содержит signature")
 	}
 
-	if !filepath.IsAbs(scope.RootDirectory) {
-		absoluteRoot, err := filepath.Abs(scope.RootDirectory)
-		if err != nil {
-			return Scope{}, fmt.Errorf("не удалось нормализовать root scope-файла: %w", err)
+	scopeDirectory, err := filepath.Abs(filepath.Dir(path))
+	if err != nil {
+		return Scope{}, fmt.Errorf("не удалось определить каталог scope-файла: %w", err)
+	}
+
+	resolvePath := func(name, value string, required bool) (string, error) {
+		value = strings.TrimSpace(value)
+		if value == "" {
+			if required {
+				return "", fmt.Errorf("scope-файл не содержит %s", name)
+			}
+			return "", nil
 		}
-		scope.RootDirectory = absoluteRoot
+
+		if !filepath.IsAbs(value) {
+			value = filepath.Join(scopeDirectory, value)
+		}
+		absolute, err := filepath.Abs(filepath.Clean(value))
+		if err != nil {
+			return "", fmt.Errorf("не удалось нормализовать %s: %w", name, err)
+		}
+		return absolute, nil
+	}
+
+	if scope.RootDirectory, err = resolvePath("root", scope.RootDirectory, true); err != nil {
+		return Scope{}, err
+	}
+	if scope.SnapshotPath, err = resolvePath("baseline", scope.SnapshotPath, true); err != nil {
+		return Scope{}, err
+	}
+	if scope.SignaturePath, err = resolvePath("signature", scope.SignaturePath, true); err != nil {
+		return Scope{}, err
+	}
+	if scope.PrivateKeyPath, err = resolvePath("private_key", scope.PrivateKeyPath, false); err != nil {
+		return Scope{}, err
+	}
+	if scope.PublicKeyPath, err = resolvePath("public_key", scope.PublicKeyPath, false); err != nil {
+		return Scope{}, err
+	}
+	if scope.PinPath, err = resolvePath("pin_file", scope.PinPath, false); err != nil {
+		return Scope{}, err
+	}
+	if scope.ReportPath, err = resolvePath("report", scope.ReportPath, false); err != nil {
+		return Scope{}, err
 	}
 
 	return scope, nil

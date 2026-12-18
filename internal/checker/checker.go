@@ -153,7 +153,7 @@ func CheckSnapshot(baseline snapshot.Baseline) []CheckResult {
 			FilePath: oldDirectory.DirectoryPath,
 		}
 
-		directoryInfo, err := os.Stat(oldDirectory.DirectoryPath)
+		directoryInfo, err := os.Lstat(oldDirectory.DirectoryPath)
 
 		if err != nil {
 			if os.IsNotExist(err) {
@@ -168,9 +168,9 @@ func CheckSnapshot(baseline snapshot.Baseline) []CheckResult {
 			continue
 		}
 
-		if !directoryInfo.IsDir() {
+		if directoryInfo.Mode()&os.ModeSymlink != 0 || !directoryInfo.IsDir() {
 			result.Status = StatusInconclusive
-			result.Message = "Объект больше не является директорией"
+			result.Message = "Объект больше не является обычной директорией"
 			results = append(results, result)
 		}
 	}
