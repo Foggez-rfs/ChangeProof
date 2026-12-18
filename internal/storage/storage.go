@@ -21,6 +21,10 @@ func SaveSnapshot(baseline snapshot.Baseline, savePath string) error {
 		return fmt.Errorf("список директорий пуст")
 	}
 
+	if err := ValidateBaselinePaths(baseline); err != nil {
+		return err
+	}
+
 	jsonData, err := json.MarshalIndent(baseline, "", "  ")
 	if err != nil {
 		return fmt.Errorf("не удалось создать JSON: %w", err)
@@ -32,9 +36,43 @@ func SaveSnapshot(baseline snapshot.Baseline, savePath string) error {
 		return fmt.Errorf("не удалось создать директорию снимка: %w", err)
 	}
 
-	if err := os.WriteFile(savePath, jsonData, 0600); err != nil {
-		return fmt.Errorf("не удалось сохранить снимок: %w", err)
+	tempFile, err := os.CreateTemp(saveDirectory, ".baseline-*.tmp")
+	if err != nil {
+		return fmt.Errorf("не удалось создать временный снимок: %w", err)
 	}
+	tempPath := tempFile.Name()
+
+	cleanup := true
+	defer func() {
+		if cleanup {
+			_ = os.Remove(tempPath)
+		}
+	}()
+
+	if err := tempFile.Chmod(0600); err != nil {
+		_ = tempFile.Close()
+		return fmt.Errorf("не удалось установить права временного снимка: %w", err)
+	}
+
+	if _, err := tempFile.Write(jsonData); err != nil {
+		_ = tempFile.Close()
+		return fmt.Errorf("не удалось записать временный снимок: %w", err)
+	}
+
+	if err := tempFile.Sync(); err != nil {
+		_ = tempFile.Close()
+		return fmt.Errorf("не удалось синхронизировать временный снимок: %w", err)
+	}
+
+	if err := tempFile.Close(); err != nil {
+		return fmt.Errorf("не удалось закрыть временный снимок: %w", err)
+	}
+
+	if err := os.Rename(tempPath, savePath); err != nil {
+		return fmt.Errorf("не удалось атомарно заменить снимок: %w", err)
+	}
+
+	cleanup = false
 
 	return nil
 }
@@ -68,6 +106,10 @@ func LoadSnapshot(savePath string) (snapshot.Baseline, error) {
 		)
 	}
 
+	if err := ValidateBaselinePaths(baseline); err != nil {
+		return snapshot.Baseline{}, err
+	}
+
 	for _, file := range baseline.Files {
 		if strings.TrimSpace(file.FilePath) == "" {
 			return snapshot.Baseline{}, fmt.Errorf(
@@ -98,4 +140,58 @@ func LoadSnapshot(savePath string) (snapshot.Baseline, error) {
 	}
 
 	return baseline, nil
+}
+
+// ValidateBaselinePaths запрещает выход файловых путей за пределы RootPath.
+func ValidateBaselinePaths(baseline snapshot.Baseline) error {
+	rootPath := strings.TrimSpace(baseline.RootPath)
+	if rootPath == "" {
+		return fmt.Errorf("не указана корневая директория")
+	}
+
+	rootAbsolute, err := filepath.Abs(filepath.Clean(rootPath))
+	if err != nil {
+		return fmt.Errorf("не удалось нормализовать корневую директорию: %w", err)
+	}
+
+	validatePath := func(label, path string) error {
+		if strings.TrimSpace(path) == "" {
+			return fmt.Errorf("в Baseline найден пустой путь (%s)", label)
+		}
+
+		candidate := filepath.Clean(path)
+		candidateAbsolute, err := filepath.Abs(candidate)
+		if err != nil {
+			return fmt.Errorf("не удалось нормализовать путь %s: %w", candidate, err)
+		}
+
+		relative, err := filepath.Rel(rootAbsolute, candidateAbsolute)
+		if err != nil {
+			return fmt.Errorf("не удалось проверить принадлежность пути %s RootPath: %w", candidate, err)
+		}
+
+		if relative == ".." || strings.HasPrefix(relative, ".."+string(os.PathSeparator)) {
+			return fmt.Errorf("путь выходит за пределы RootPath: %s", candidate)
+		}
+
+		return nil
+	}
+
+	for _, file := range baseline.Files {
+		if err := validatePath("файл", file.FilePath); err != nil {
+			return err
+		}
+	}
+	for _, directory := range baseline.Directories {
+		if err := validatePath("директория", directory.DirectoryPath); err != nil {
+			return err
+		}
+	}
+	for _, symlink := range baseline.Symlinks {
+		if err := validatePath("symbolic link", symlink.LinkPath); err != nil {
+			return err
+		}
+	}
+
+	return nil
 }

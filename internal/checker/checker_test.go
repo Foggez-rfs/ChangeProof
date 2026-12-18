@@ -167,3 +167,47 @@ func TestCheckSnapshotFindsUnexpectedEmptyDirectory(t *testing.T) {
 
 	t.Fatalf("не обнаружена новая директория: %+v", results)
 }
+
+func TestRegularFileReplacedBySymlinkIsInconclusive(t *testing.T) {
+	testDirectory := t.TempDir()
+	filePath := filepath.Join(testDirectory, "config.txt")
+	targetPath := filepath.Join(testDirectory, "target.txt")
+
+	if err := os.WriteFile(filePath, []byte("config"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(targetPath, []byte("config"), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	oldFile, err := snapshot.CalculateHash(filePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	baseline := snapshot.Baseline{
+		CreatedAt: time.Now(),
+		RootPath:  testDirectory,
+		Files:     []snapshot.FileSnapshot{oldFile},
+		Directories: []snapshot.DirectorySnapshot{
+			{DirectoryPath: testDirectory},
+		},
+	}
+
+	if err := os.Remove(filePath); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(targetPath, filePath); err != nil {
+		t.Skipf("символические ссылки недоступны: %v", err)
+	}
+
+	results := CheckSnapshot(baseline)
+	for _, result := range results {
+		if result.FilePath == filePath {
+			if result.Status != StatusInconclusive {
+				t.Fatalf("ожидался INCONCLUSIVE, получен %s", result.Status)
+			}
+			return
+		}
+	}
+	t.Fatalf("результат для заменённого файла не найден: %+v", results)
+}

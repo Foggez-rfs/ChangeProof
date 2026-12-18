@@ -36,6 +36,7 @@ func CheckSnapshot(baseline snapshot.Baseline) []CheckResult {
 
 	knownFiles := make(map[string]bool)
 	knownDirectories := make(map[string]bool)
+	knownSymlinks := make(map[string]string)
 
 	for _, file := range baseline.Files {
 		knownFiles[filepath.Clean(file.FilePath)] = true
@@ -45,6 +46,10 @@ func CheckSnapshot(baseline snapshot.Baseline) []CheckResult {
 		knownDirectories[filepath.Clean(directory.DirectoryPath)] = true
 	}
 
+	for _, symlink := range baseline.Symlinks {
+		knownSymlinks[filepath.Clean(symlink.LinkPath)] = symlink.Target
+	}
+
 	// Проверяем файлы, которые присутствовали в Baseline.
 	for _, oldFile := range baseline.Files {
 		result := CheckResult{
@@ -52,7 +57,7 @@ func CheckSnapshot(baseline snapshot.Baseline) []CheckResult {
 			OldHash:  oldFile.Hash,
 		}
 
-		fileInfo, err := os.Stat(oldFile.FilePath)
+		fileInfo, err := os.Lstat(oldFile.FilePath)
 
 		if err != nil {
 			if os.IsNotExist(err) {
@@ -63,6 +68,13 @@ func CheckSnapshot(baseline snapshot.Baseline) []CheckResult {
 				result.Message = fmt.Sprintf("Не удалось проверить файл: %v", err)
 			}
 
+			results = append(results, result)
+			continue
+		}
+
+		if fileInfo.Mode()&os.ModeSymlink != 0 {
+			result.Status = StatusInconclusive
+			result.Message = "Путь стал символической ссылкой"
 			results = append(results, result)
 			continue
 		}
@@ -92,6 +104,46 @@ func CheckSnapshot(baseline snapshot.Baseline) []CheckResult {
 			result.Message = "Обнаружено изменение файла"
 		}
 
+		results = append(results, result)
+	}
+
+	// Проверяем символические ссылки, которые присутствовали в Baseline.
+	for _, oldSymlink := range baseline.Symlinks {
+		result := CheckResult{
+			FilePath: oldSymlink.LinkPath,
+		}
+
+		linkInfo, err := os.Lstat(oldSymlink.LinkPath)
+		if err != nil {
+			if os.IsNotExist(err) {
+				result.Status = StatusMissing
+				result.Message = "Символическая ссылка отсутствует"
+			} else {
+				result.Status = StatusInconclusive
+				result.Message = fmt.Sprintf("Не удалось проверить символическую ссылку: %v", err)
+			}
+			results = append(results, result)
+			continue
+		}
+
+		if linkInfo.Mode()&os.ModeSymlink == 0 {
+			result.Status = StatusInconclusive
+			result.Message = "Объект больше не является символической ссылкой"
+			results = append(results, result)
+			continue
+		}
+
+		currentTarget, err := os.Readlink(oldSymlink.LinkPath)
+		if err != nil {
+			result.Status = StatusInconclusive
+			result.Message = fmt.Sprintf("Не удалось прочитать символическую ссылку: %v", err)
+		} else if currentTarget != oldSymlink.Target {
+			result.Status = StatusInconclusive
+			result.Message = "Цель символической ссылки изменена"
+		} else {
+			result.Status = StatusMatched
+			result.Message = "Символическая ссылка не изменилась"
+		}
 		results = append(results, result)
 	}
 
@@ -179,6 +231,32 @@ func CheckSnapshot(baseline snapshot.Baseline) []CheckResult {
 				FilePath: directoryPath,
 				Status:   StatusUnexpectedDirectory,
 				Message:  "Обнаружена новая директория",
+			})
+		}
+	}
+
+	// Ищем новые символические ссылки внутри контролируемой области.
+	foundSymlinks, err := scanner.ScanSymlinks(baseline.RootPath)
+	if err != nil {
+		results = append(results, CheckResult{
+			FilePath: baseline.RootPath,
+			Status:   StatusInconclusive,
+			Message:  fmt.Sprintf("Ошибка сканирования символических ссылок: %v", err),
+		})
+	} else {
+		for _, symlink := range foundSymlinks {
+			cleanPath := filepath.Clean(symlink.LinkPath)
+			if _, known := knownSymlinks[cleanPath]; known {
+				continue
+			}
+			if knownFiles[cleanPath] {
+				continue
+			}
+
+			results = append(results, CheckResult{
+				FilePath: symlink.LinkPath,
+				Status:   StatusInconclusive,
+				Message:  "Обнаружена новая символическая ссылка",
 			})
 		}
 	}
