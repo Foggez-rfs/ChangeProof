@@ -1,0 +1,263 @@
+package main
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestRunWithoutCommand(t *testing.T) {
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+
+	exitCode := run(nil, &stdout, &stderr)
+
+	if exitCode != 2 {
+		t.Fatalf("ожидался код 2, получен %d", exitCode)
+	}
+
+	if !strings.Contains(stdout.String(), "ChangeProof") {
+		t.Fatalf("usage не выведен: %q", stdout.String())
+	}
+}
+
+func TestRunUnknownCommand(t *testing.T) {
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+
+	exitCode := run([]string{"unknown"}, &stdout, &stderr)
+
+	if exitCode != 2 {
+		t.Fatalf("ожидался код 2, получен %d", exitCode)
+	}
+
+	if !strings.Contains(stderr.String(), "Неизвестная команда") {
+		t.Fatalf("ошибка не выведена: %q", stderr.String())
+	}
+}
+
+func TestRunSnapshotWithoutRoot(t *testing.T) {
+	workingDirectory := t.TempDir()
+	previousDirectory, err := os.Getwd()
+	if err != nil {
+		t.Fatalf("не удалось получить рабочую директорию: %v", err)
+	}
+
+	if err := os.Chdir(workingDirectory); err != nil {
+		t.Fatalf("не удалось сменить рабочую директорию: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := os.Chdir(previousDirectory); err != nil {
+			t.Errorf("не удалось восстановить рабочую директорию: %v", err)
+		}
+	})
+
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+
+	exitCode := run([]string{"snapshot"}, &stdout, &stderr)
+
+	if exitCode != 1 {
+		t.Fatalf("ожидался код 1, получен %d", exitCode)
+	}
+
+	if !strings.Contains(stderr.String(), "Ошибка создания снимка") {
+		t.Fatalf("ошибка не выведена: %q", stderr.String())
+	}
+}
+
+func TestRunInitKeySuccess(t *testing.T) {
+	workingDirectory := t.TempDir()
+	previousDirectory, err := os.Getwd()
+	if err != nil {
+		t.Fatalf("не удалось получить рабочую директорию: %v", err)
+	}
+
+	if err := os.Chdir(workingDirectory); err != nil {
+		t.Fatalf("не удалось сменить рабочую директорию: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := os.Chdir(previousDirectory); err != nil {
+			t.Errorf("не удалось восстановить рабочую директорию: %v", err)
+		}
+	})
+
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+
+	exitCode := run([]string{"init-key"}, &stdout, &stderr)
+
+	if exitCode != 0 {
+		t.Fatalf("ожидался код 0, получен %d: %s", exitCode, stderr.String())
+	}
+
+	for _, keyPath := range []string{
+		filepath.Join("keys", "baseline_private.key"),
+		filepath.Join("keys", "baseline_public.key"),
+	} {
+		if _, err := os.Stat(keyPath); err != nil {
+			t.Fatalf("ключ не создан: %s: %v", keyPath, err)
+		}
+	}
+}
+
+func TestCreateSnapshotSigningFailurePreservesExistingPair(t *testing.T) {
+	workingDirectory := t.TempDir()
+	previousDirectory, err := os.Getwd()
+	if err != nil {
+		t.Fatalf("не удалось получить рабочую директорию: %v", err)
+	}
+
+	if err := os.Chdir(workingDirectory); err != nil {
+		t.Fatalf("не удалось сменить рабочую директорию: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := os.Chdir(previousDirectory); err != nil {
+			t.Errorf("не удалось восстановить рабочую директорию: %v", err)
+		}
+	})
+
+	rootDirectoryPath := filepath.Join("testdata", "server")
+	if err := os.MkdirAll(rootDirectoryPath, 0755); err != nil {
+		t.Fatalf("не удалось создать тестовый корень: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(rootDirectoryPath, "config.txt"), []byte("test"), 0600); err != nil {
+		t.Fatalf("не удалось создать тестовый файл: %v", err)
+	}
+
+	for path, content := range map[string][]byte{
+		defaultSnapshotPath:  []byte("old baseline"),
+		defaultSignaturePath: []byte("old signature"),
+	} {
+		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+			t.Fatalf("не удалось создать каталог: %v", err)
+		}
+		if err := os.WriteFile(path, content, 0600); err != nil {
+			t.Fatalf("не удалось создать старый артефакт: %v", err)
+		}
+	}
+
+	oldBaseline, err := os.ReadFile(defaultSnapshotPath)
+	if err != nil {
+		t.Fatalf("не удалось прочитать старый baseline: %v", err)
+	}
+	oldSignature, err := os.ReadFile(defaultSignaturePath)
+	if err != nil {
+		t.Fatalf("не удалось прочитать старую подпись: %v", err)
+	}
+
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+
+	exitCode := run([]string{"snapshot"}, &stdout, &stderr)
+
+	if exitCode != 1 {
+		t.Fatalf("ожидался код 1, получен %d", exitCode)
+	}
+
+	newBaseline, err := os.ReadFile(defaultSnapshotPath)
+	if err != nil {
+		t.Fatalf("baseline исчез после ошибки: %v", err)
+	}
+	newSignature, err := os.ReadFile(defaultSignaturePath)
+	if err != nil {
+		t.Fatalf("подпись исчезла после ошибки: %v", err)
+	}
+
+	if !bytes.Equal(oldBaseline, newBaseline) {
+		t.Fatal("baseline был изменён до успешного подписания")
+	}
+	if !bytes.Equal(oldSignature, newSignature) {
+		t.Fatal("подпись была изменена после ошибки подписания")
+	}
+}
+
+func TestParseSnapshotArgsCustomPaths(t *testing.T) {
+	var stderr bytes.Buffer
+	paths, err := parseSnapshotArgs([]string{
+		"--root", "C:/Server",
+		"--baseline", "C:/State/baseline.json",
+		"--signature", "C:/State/baseline.sig",
+		"--private-key", "C:/Keys/private.key",
+	}, &stderr)
+	if err != nil {
+		t.Fatalf("не удалось разобрать параметры: %v", err)
+	}
+
+	if paths.RootDirectory != "C:/Server" {
+		t.Fatalf("неожиданный root: %s", paths.RootDirectory)
+	}
+	if paths.SnapshotPath != "C:/State/baseline.json" {
+		t.Fatalf("неожиданный baseline: %s", paths.SnapshotPath)
+	}
+	if paths.SignaturePath != "C:/State/baseline.sig" {
+		t.Fatalf("неожиданная подпись: %s", paths.SignaturePath)
+	}
+	if paths.PrivateKeyPath != "C:/Keys/private.key" {
+		t.Fatalf("неожиданный закрытый ключ: %s", paths.PrivateKeyPath)
+	}
+}
+
+func TestRunSnapshotRejectsUnexpectedArgs(t *testing.T) {
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+
+	exitCode := run([]string{"snapshot", "unexpected"}, &stdout, &stderr)
+
+	if exitCode != 2 {
+		t.Fatalf("ожидался код 2, получен %d", exitCode)
+	}
+}
+
+func TestRunSnapshotWithCustomPathsSuccess(t *testing.T) {
+	workingDirectory := t.TempDir()
+	rootDirectory := filepath.Join(workingDirectory, "root")
+	baselinePath := filepath.Join(workingDirectory, "state", "baseline.json")
+	signaturePath := filepath.Join(workingDirectory, "state", "baseline.sig")
+	privateKeyPath := filepath.Join(workingDirectory, "keys", "private.key")
+	publicKeyPath := filepath.Join(workingDirectory, "keys", "public.key")
+
+	if err := os.MkdirAll(rootDirectory, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(rootDirectory, "config.txt"), []byte("test"), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+
+	paths, err := parseInitKeyArgs([]string{
+		"--private-key", privateKeyPath,
+		"--public-key", publicKeyPath,
+	}, &stderr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := createKeys(&stdout, paths.PrivateKeyPath, paths.PublicKeyPath); err != nil {
+		t.Fatal(err)
+	}
+
+	customPaths := cliPaths{
+		RootDirectory:  rootDirectory,
+		SnapshotPath:   baselinePath,
+		SignaturePath:  signaturePath,
+		PrivateKeyPath: privateKeyPath,
+		PublicKeyPath:  publicKeyPath,
+	}
+	if err := createSnapshot(&stdout, customPaths); err != nil {
+		t.Fatalf("не удалось создать snapshot: %v", err)
+	}
+	if err := verifySnapshot(&stdout, customPaths); err != nil {
+		t.Fatalf("не удалось проверить snapshot: %v", err)
+	}
+
+	if _, err := os.Stat(baselinePath); err != nil {
+		t.Fatalf("baseline не создан: %v", err)
+	}
+	if _, err := os.Stat(signaturePath); err != nil {
+		t.Fatalf("подпись не создана: %v", err)
+	}
+}

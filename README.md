@@ -32,6 +32,26 @@ go build -o changeproof.exe ./cmd/changeproof
 .\changeproof.exe verify
 ```
 
+Закрепление открытого ключа:
+
+```powershell
+.\changeproof.exe init-key --pin --private-key "C:\ChangeProof\keys\private.key" --public-key "C:\ChangeProof\keys\public.key" --pin-file "C:\ChangeProof\keys\public.key.pin"
+.\changeproof.exe verify --baseline "C:\ChangeProof\state\baseline.json" --signature "C:\ChangeProof\state\baseline.sig" --public-key "C:\ChangeProof\keys\public.key" --pin-file "C:\ChangeProof\keys\public.key.pin" --report "C:\ChangeProof\state\report.json"
+```
+
+Ротация ключей сохраняет резервные копии старой пары:
+
+```powershell
+.\changeproof.exe rotate-key --private-key "C:\ChangeProof\keys\private.key" --public-key "C:\ChangeProof\keys\public.key" --backup-dir "C:\ChangeProof\keys\backups"
+```
+
+Пути можно задавать явно на Windows или Linux:
+
+```powershell
+.\changeproof.exe snapshot --root "C:\Server" --baseline "C:\ChangeProof\baseline.json" --signature "C:\ChangeProof\baseline.sig" --private-key "C:\ChangeProof\keys\private.key"
+.\changeproof.exe verify --baseline "C:\ChangeProof\baseline.json" --signature "C:\ChangeProof\baseline.sig" --public-key "C:\ChangeProof\keys\public.key"
+```
+
 ## Команды
 
 | Команда | Назначение |
