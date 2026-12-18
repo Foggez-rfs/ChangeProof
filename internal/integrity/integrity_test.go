@@ -1,8 +1,11 @@
 package integrity
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -102,6 +105,17 @@ func TestPublicKeyPinAcceptsMatchingKeyAndRejectsDifferentKey(t *testing.T) {
 	if err := VerifyPublicKeyPin(publicOther, pinPath); err == nil {
 		t.Fatal("ожидалась ошибка для другого открытого ключа")
 	}
+
+	fingerprint, err := PublicKeyFingerprint(publicKeyPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := VerifyPublicKeyFingerprint(publicKeyPath, fingerprint); err != nil {
+		t.Fatalf("доверенный fingerprint отклонён: %v", err)
+	}
+	if err := VerifyPublicKeyFingerprint(publicKeyPath, strings.Repeat("0", 64)); err == nil {
+		t.Fatal("ожидался отказ для неверного fingerprint")
+	}
 }
 
 func TestRotateKeyPairCreatesBackups(t *testing.T) {
@@ -146,5 +160,132 @@ func TestRotateKeyPairCreatesBackups(t *testing.T) {
 	}
 	if string(oldPublic) == string(newPublic) {
 		t.Fatal("открытый ключ не был ротирован")
+	}
+
+	secondPrivateBackup, secondPublicBackup, err := RotateKeyPair(privateKeyPath, publicKeyPath, backupDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if secondPrivateBackup == privateBackup || secondPublicBackup == publicBackup {
+		t.Fatal("повторная ротация переиспользовала предыдущие backup-пути")
+	}
+	if _, err := os.Stat(privateBackup); err != nil {
+		t.Fatalf("первый резерв закрытого ключа был потерян: %v", err)
+	}
+}
+
+func TestGeneratePrivateKeyHasRestrictedPermissions(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows ACL не отображается в os.FileMode")
+	}
+
+	testDirectory := t.TempDir()
+	privateKeyPath := filepath.Join(testDirectory, "private.key")
+	publicKeyPath := filepath.Join(testDirectory, "public.key")
+	if err := GenerateKeyPair(privateKeyPath, publicKeyPath); err != nil {
+		t.Fatal(err)
+	}
+
+	info, err := os.Stat(privateKeyPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0600 {
+		t.Fatalf("private key mode: expected 0600, got %o", info.Mode().Perm())
+	}
+}
+
+func TestRecoverIncompleteKeyRotationRestoresPair(t *testing.T) {
+	testDirectory := t.TempDir()
+	privatePath := filepath.Join(testDirectory, "private.key")
+	publicPath := filepath.Join(testDirectory, "public.key")
+	if err := GenerateKeyPair(privatePath, publicPath); err != nil {
+		t.Fatal(err)
+	}
+	oldPrivate, err := os.ReadFile(privatePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldPublic, err := os.ReadFile(publicPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	backupDir, err := os.MkdirTemp(testDirectory, "rotation-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	privateBackup := filepath.Join(backupDir, "private.key")
+	publicBackup := filepath.Join(backupDir, "public.key")
+	if err := copyFileWithMode(privatePath, privateBackup, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := copyFileWithMode(publicPath, publicBackup, 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	privateTemp, err := reserveKeyPath(testDirectory, ".private-key-next-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	publicTemp, err := reserveKeyPath(testDirectory, ".public-key-next-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := GenerateKeyPair(privateTemp, publicTemp); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(privateTemp, privatePath); err != nil {
+		t.Fatal(err)
+	}
+
+	transaction := keyPairTransaction{
+		Operation:       "rotate",
+		PrivatePath:     filepath.Clean(privatePath),
+		PublicPath:      filepath.Clean(publicPath),
+		PrivateTempPath: privateTemp,
+		PublicTempPath:  publicTemp,
+		PrivateBackup:   privateBackup,
+		PublicBackup:    publicBackup,
+		BackupDirectory: backupDir,
+	}
+	if err := writeKeyPairJournal(privatePath+".transaction", transaction); err != nil {
+		t.Fatal(err)
+	}
+	if err := recoverKeyPairTransaction(privatePath, publicPath); err != nil {
+		t.Fatal(err)
+	}
+
+	restoredPrivate, err := os.ReadFile(privatePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	restoredPublic, err := os.ReadFile(publicPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(oldPrivate, restoredPrivate) || !bytes.Equal(oldPublic, restoredPublic) {
+		t.Fatal("incomplete key rotation did not restore the original pair")
+	}
+	if _, err := os.Stat(privatePath + ".transaction"); !os.IsNotExist(err) {
+		t.Fatalf("key transaction journal remains: %v", err)
+	}
+}
+
+func TestRotateKeyPairRejectsMismatchedPublicKey(t *testing.T) {
+	testDirectory := t.TempDir()
+	privatePath := filepath.Join(testDirectory, "private.key")
+	publicPath := filepath.Join(testDirectory, "public.key")
+	otherPrivatePath := filepath.Join(testDirectory, "other-private.key")
+	otherPublicPath := filepath.Join(testDirectory, "other-public.key")
+	if err := GenerateKeyPair(privatePath, publicPath); err != nil {
+		t.Fatal(err)
+	}
+	if err := GenerateKeyPair(otherPrivatePath, otherPublicPath); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, _, err := RotateKeyPair(privatePath, otherPublicPath, filepath.Join(testDirectory, "backups")); err == nil {
+		t.Fatal("expected mismatched key pair rejection")
 	}
 }

@@ -16,7 +16,7 @@
 
 ## Установка
 
-Публичной стабильной сборки пока нет: релиз `v1.0.0` на GitHub находится в статусе черновика.
+Сборки Windows amd64 и Linux amd64 доступны в разделе [Releases](https://github.com/Foggez-rfs/ChangeProof/releases/tag/v1.0.0). Для проверки скачанного бинарного файла сверяйте SHA-256 с `SHA256SUMS.txt` из того же релиза.
 
 Для сборки из исходного кода требуется Go 1.27 или новее:
 
@@ -27,16 +27,22 @@ go build -o changeproof.exe ./cmd/changeproof
 Команды используют относительные пути к данным и ключам, поэтому запускайте программу из корня репозитория:
 
 ```powershell
-.\changeproof.exe init-key
+.\changeproof.exe init-key --pin
 .\changeproof.exe snapshot
-.\changeproof.exe verify
+.\changeproof.exe verify --trusted-key-sha256 "<отпечаток, сохраненный отдельно>"
 ```
 
 Закрепление открытого ключа:
 
 ```powershell
 .\changeproof.exe init-key --pin --private-key "C:\ChangeProof\keys\private.key" --public-key "C:\ChangeProof\keys\public.key" --pin-file "C:\ChangeProof\keys\public.key.pin"
-.\changeproof.exe verify --baseline "C:\ChangeProof\state\baseline.json" --signature "C:\ChangeProof\state\baseline.sig" --public-key "C:\ChangeProof\keys\public.key" --pin-file "C:\ChangeProof\keys\public.key.pin" --report "C:\ChangeProof\state\report.json"
+.\changeproof.exe verify --baseline "C:\ChangeProof\state\baseline.json" --signature "C:\ChangeProof\state\baseline.sig" --public-key "C:\ChangeProof\keys\public.key" --pin-file "C:\ChangeProof\trust\public.key.pin" --report "C:\ChangeProof\state\report.json"
+```
+
+`--pin-file` должен храниться отдельно от изменяемого baseline и открытого ключа. Для независимого trust anchor предпочтительно передавать SHA-256 fingerprint, предварительно сверенный по доверенному каналу:
+
+```powershell
+.\changeproof.exe verify --baseline "C:\ChangeProof\state\baseline.json" --signature "C:\ChangeProof\state\baseline.sig" --public-key "C:\ChangeProof\keys\public.key" --trusted-key-sha256 "<проверенный fingerprint>"
 ```
 
 Ротация ключей сохраняет резервные копии старой пары:
@@ -54,7 +60,7 @@ go build -o changeproof.exe ./cmd/changeproof
   "signature": "C:\\ChangeProof\\state\\baseline.sig",
   "private_key": "C:\\ChangeProof\\keys\\private.key",
   "public_key": "C:\\ChangeProof\\keys\\public.key",
-  "pin_file": "C:\\ChangeProof\\keys\\public.key.pin",
+  "pin_file": "C:\\ChangeProof\\trust\\public.key.pin",
   "report": "C:\\ChangeProof\\state\\report.json"
 }
 ```
@@ -64,11 +70,13 @@ go build -o changeproof.exe ./cmd/changeproof
 .\changeproof.exe verify --scope "C:\ChangeProof\scope.json"
 ```
 
+Относительные пути в `scope.json` разрешаются относительно самого файла конфигурации. Не храните pin в каталоге, доступном на запись вместе с baseline или публичным ключом.
+
 Пути можно задавать явно на Windows или Linux:
 
 ```powershell
 .\changeproof.exe snapshot --root "C:\Server" --baseline "C:\ChangeProof\baseline.json" --signature "C:\ChangeProof\baseline.sig" --private-key "C:\ChangeProof\keys\private.key"
-.\changeproof.exe verify --baseline "C:\ChangeProof\baseline.json" --signature "C:\ChangeProof\baseline.sig" --public-key "C:\ChangeProof\keys\public.key"
+.\changeproof.exe verify --baseline "C:\ChangeProof\baseline.json" --signature "C:\ChangeProof\baseline.sig" --public-key "C:\ChangeProof\keys\public.key" --trusted-key-sha256 "<проверенный fingerprint>"
 ```
 
 ## Команды
@@ -86,7 +94,7 @@ Go · HTML · CSS · JavaScript · Ed25519 · SHA-256
 
 ## Статус
 
-**Ранняя разработка.** `v1.0.0` пока черновик, а не опубликованный стабильный релиз.
+**Ранняя разработка.** Релиз `v1.0.0` содержит сборки Windows amd64 и Linux amd64. Возможности удалённого сбора и управления серверами пока не реализованы.
 
 Веб-панель пока демонстрационная. Удалённый сбор состояния и управление серверами не реализованы; автоматическое применение конфигураций не планируется в рамках текущей дорожной карты.
 

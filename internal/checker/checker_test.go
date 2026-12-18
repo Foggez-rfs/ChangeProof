@@ -211,3 +211,41 @@ func TestRegularFileReplacedBySymlinkIsInconclusive(t *testing.T) {
 	}
 	t.Fatalf("результат для заменённого файла не найден: %+v", results)
 }
+
+func TestDirectoryReplacedBySymlinkIsInconclusive(t *testing.T) {
+	testDirectory := t.TempDir()
+	oldDirectory := filepath.Join(testDirectory, "config")
+	targetDirectory := filepath.Join(testDirectory, "other")
+	if err := os.Mkdir(oldDirectory, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(targetDirectory, 0700); err != nil {
+		t.Fatal(err)
+	}
+
+	baseline := snapshot.Baseline{
+		CreatedAt: time.Now(),
+		RootPath:  testDirectory,
+		Directories: []snapshot.DirectorySnapshot{
+			{DirectoryPath: testDirectory},
+			{DirectoryPath: oldDirectory},
+		},
+	}
+	if err := os.Remove(oldDirectory); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(targetDirectory, oldDirectory); err != nil {
+		t.Skipf("directory symlinks unavailable: %v", err)
+	}
+
+	results := CheckSnapshot(baseline)
+	for _, result := range results {
+		if result.FilePath == oldDirectory {
+			if result.Status != StatusInconclusive {
+				t.Fatalf("expected INCONCLUSIVE, got %s", result.Status)
+			}
+			return
+		}
+	}
+	t.Fatalf("no result for replaced directory: %+v", results)
+}

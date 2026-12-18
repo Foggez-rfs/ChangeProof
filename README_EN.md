@@ -16,7 +16,7 @@ Designed for system administrators.
 
 ## Installation
 
-There is no stable public build yet: the `v1.0.0` GitHub release is still a draft.
+Windows amd64 and Linux amd64 builds are available in [Releases](https://github.com/Foggez-rfs/ChangeProof/releases/tag/v1.0.0). Verify a downloaded binary against `SHA256SUMS.txt` from the same release.
 
 To build from source, Go 1.27 or newer is required:
 
@@ -27,10 +27,12 @@ go build -o changeproof.exe ./cmd/changeproof
 Commands use relative paths for data and keys, so run the program from the repository root:
 
 ```powershell
-.\changeproof.exe init-key
+.\changeproof.exe init-key --pin
 .\changeproof.exe snapshot
-.\changeproof.exe verify
+.\changeproof.exe verify --trusted-key-sha256 "<fingerprint stored separately>"
 ```
+
+The trusted fingerprint must be obtained and stored independently from the public key and baseline. `init-key --pin` prints the SHA-256 fingerprint; verify it through a trusted channel before using it.
 
 ## Commands
 
@@ -47,7 +49,7 @@ Go · HTML · CSS · JavaScript · Ed25519 · SHA-256
 
 ## Status
 
-**Early development.** `v1.0.0` is still a draft, not a published stable release.
+**Early development.** Release `v1.0.0` includes Windows amd64 and Linux amd64 builds. Remote collection and server management are not implemented.
 
 The web interface is currently a demo. Remote state collection and server management are not implemented; automated configuration changes are not planned in the current roadmap.
 

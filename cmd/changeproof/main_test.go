@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"changeproof/internal/integrity"
 )
 
 func TestRunWithoutCommand(t *testing.T) {
@@ -211,6 +213,13 @@ func TestRunSnapshotRejectsUnexpectedArgs(t *testing.T) {
 	}
 }
 
+func TestVerifyRequiresIndependentTrustAnchor(t *testing.T) {
+	err := verifySnapshot(&bytes.Buffer{}, defaultPaths())
+	if err == nil || !strings.Contains(err.Error(), "требуется") {
+		t.Fatalf("ожидался отказ без trust anchor, получено: %v", err)
+	}
+}
+
 func TestRunSnapshotWithCustomPathsSuccess(t *testing.T) {
 	workingDirectory := t.TempDir()
 	rootDirectory := filepath.Join(workingDirectory, "root")
@@ -239,13 +248,18 @@ func TestRunSnapshotWithCustomPathsSuccess(t *testing.T) {
 	if err := createKeys(&stdout, paths.PrivateKeyPath, paths.PublicKeyPath); err != nil {
 		t.Fatal(err)
 	}
+	fingerprint, err := integrity.PublicKeyFingerprint(publicKeyPath)
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	customPaths := cliPaths{
-		RootDirectory:  rootDirectory,
-		SnapshotPath:   baselinePath,
-		SignaturePath:  signaturePath,
-		PrivateKeyPath: privateKeyPath,
-		PublicKeyPath:  publicKeyPath,
+		RootDirectory:      rootDirectory,
+		SnapshotPath:       baselinePath,
+		SignaturePath:      signaturePath,
+		PrivateKeyPath:     privateKeyPath,
+		PublicKeyPath:      publicKeyPath,
+		TrustedFingerprint: fingerprint,
 	}
 	if err := createSnapshot(&stdout, customPaths); err != nil {
 		t.Fatalf("не удалось создать snapshot: %v", err)
@@ -293,5 +307,97 @@ func TestParseSnapshotArgsFromScope(t *testing.T) {
 	}
 	if paths.PrivateKeyPath != privateKeyPath {
 		t.Fatalf("неожиданный private key: %s", paths.PrivateKeyPath)
+	}
+}
+
+func TestCommitSnapshotPairRestoresOldPairAfterFailure(t *testing.T) {
+	testDirectory := t.TempDir()
+	snapshotPath := filepath.Join(testDirectory, "baseline.json")
+	signaturePath := filepath.Join(testDirectory, "baseline.sig")
+	nextBaseline := filepath.Join(testDirectory, "baseline.next")
+	nextSignature := filepath.Join(testDirectory, "signature.next")
+
+	for path, content := range map[string]string{
+		snapshotPath:  "old baseline",
+		signaturePath: "old signature",
+		nextBaseline:  "new baseline",
+	} {
+		if err := os.WriteFile(path, []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if err := commitSnapshotPair(nextBaseline, nextSignature, snapshotPath, signaturePath); err == nil {
+		t.Fatal("expected second rename to fail")
+	}
+	for path, want := range map[string]string{
+		snapshotPath:  "old baseline",
+		signaturePath: "old signature",
+	} {
+		content, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(content) != want {
+			t.Fatalf("%s: expected %q, got %q", path, want, content)
+		}
+	}
+	if _, err := os.Stat(snapshotPath + ".transaction"); !os.IsNotExist(err) {
+		t.Fatalf("transaction journal was not cleaned: %v", err)
+	}
+}
+
+func TestRecoverSnapshotPairRestoresAfterInterruptedCommit(t *testing.T) {
+	testDirectory := t.TempDir()
+	snapshotPath := filepath.Join(testDirectory, "baseline.json")
+	signaturePath := filepath.Join(testDirectory, "baseline.sig")
+	if err := os.WriteFile(snapshotPath, []byte("new baseline"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(signaturePath, []byte("new signature"), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	baselineBackup, baselineExisted, err := createBackupCopy(snapshotPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	signatureBackup, signatureExisted, err := createBackupCopy(signaturePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(baselineBackup, []byte("old baseline"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(signatureBackup, []byte("old signature"), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	transaction := snapshotTransaction{
+		SnapshotPath:     filepath.Clean(snapshotPath),
+		SignaturePath:    filepath.Clean(signaturePath),
+		BaselineBackup:   baselineBackup,
+		SignatureBackup:  signatureBackup,
+		BaselineExisted:  baselineExisted,
+		SignatureExisted: signatureExisted,
+	}
+	if err := writeTransaction(snapshotPath+".transaction", transaction); err != nil {
+		t.Fatal(err)
+	}
+	if err := recoverSnapshotPair(snapshotPath, signaturePath); err != nil {
+		t.Fatal(err)
+	}
+
+	for path, want := range map[string]string{
+		snapshotPath:  "old baseline",
+		signaturePath: "old signature",
+	} {
+		content, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(content) != want {
+			t.Fatalf("%s: expected %q, got %q", path, want, content)
+		}
 	}
 }
