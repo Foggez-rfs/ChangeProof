@@ -45,6 +45,25 @@ go build -o changeproof.exe ./cmd/changeproof
 .\changeproof.exe rotate-key --private-key "C:\ChangeProof\keys\private.key" --public-key "C:\ChangeProof\keys\public.key" --backup-dir "C:\ChangeProof\keys\backups"
 ```
 
+Для длительной локальной настройки можно использовать JSON scope-файл:
+
+```json
+{
+  "root": "C:\\Server",
+  "baseline": "C:\\ChangeProof\\state\\baseline.json",
+  "signature": "C:\\ChangeProof\\state\\baseline.sig",
+  "private_key": "C:\\ChangeProof\\keys\\private.key",
+  "public_key": "C:\\ChangeProof\\keys\\public.key",
+  "pin_file": "C:\\ChangeProof\\keys\\public.key.pin",
+  "report": "C:\\ChangeProof\\state\\report.json"
+}
+```
+
+```powershell
+.\changeproof.exe snapshot --scope "C:\ChangeProof\scope.json"
+.\changeproof.exe verify --scope "C:\ChangeProof\scope.json"
+```
+
 Пути можно задавать явно на Windows или Linux:
 
 ```powershell

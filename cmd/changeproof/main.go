@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"changeproof/internal/checker"
+	changeconfig "changeproof/internal/config"
 	"changeproof/internal/integrity"
 	"changeproof/internal/reporter"
 	"changeproof/internal/scanner"
@@ -36,6 +37,7 @@ type cliPaths struct {
 	Address        string
 	ReportPath     string
 	CreatePin      bool
+	ScopePath      string
 }
 
 func defaultPaths() cliPaths {
@@ -148,8 +150,8 @@ func printUsage(output io.Writer) {
 	fmt.Fprintln(output, "  changeproof rotate-key — ротировать пару ключей")
 	fmt.Fprintln(output)
 	fmt.Fprintln(output, "Параметры:")
-	fmt.Fprintln(output, "  snapshot: --root, --baseline, --signature, --private-key")
-	fmt.Fprintln(output, "  verify:   --baseline, --signature, --public-key, --pin-file, --report")
+	fmt.Fprintln(output, "  snapshot: --root, --baseline, --signature, --private-key, --scope")
+	fmt.Fprintln(output, "  verify:   --baseline, --signature, --public-key, --pin-file, --report, --scope")
 	fmt.Fprintln(output, "  init-key: --private-key, --public-key, --pin-file, --pin")
 	fmt.Fprintln(output, "  rotate:   --private-key, --public-key, --backup-dir")
 	fmt.Fprintln(output, "  web:      --address")
@@ -174,12 +176,26 @@ func parseInitKeyArgs(args []string, stderr io.Writer) (cliPaths, error) {
 
 func parseSnapshotArgs(args []string, stderr io.Writer) (cliPaths, error) {
 	paths := defaultPaths()
+	if scopePath := scopeArgValue(args); scopePath != "" {
+		scope, err := changeconfig.LoadScope(scopePath)
+		if err != nil {
+			return cliPaths{}, err
+		}
+		paths.RootDirectory = scope.RootDirectory
+		paths.SnapshotPath = scope.SnapshotPath
+		paths.SignaturePath = scope.SignaturePath
+		if scope.PrivateKeyPath != "" {
+			paths.PrivateKeyPath = scope.PrivateKeyPath
+		}
+		paths.ScopePath = scopePath
+	}
 	flags := flag.NewFlagSet("snapshot", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	flags.StringVar(&paths.RootDirectory, "root", paths.RootDirectory, "Корневая директория сканирования")
 	flags.StringVar(&paths.SnapshotPath, "baseline", paths.SnapshotPath, "Путь Baseline")
 	flags.StringVar(&paths.SignaturePath, "signature", paths.SignaturePath, "Путь подписи Baseline")
 	flags.StringVar(&paths.PrivateKeyPath, "private-key", paths.PrivateKeyPath, "Путь к закрытому ключу")
+	flags.StringVar(&paths.ScopePath, "scope", paths.ScopePath, "Путь JSON scope-файла")
 	if err := flags.Parse(args); err != nil {
 		return cliPaths{}, err
 	}
@@ -191,13 +207,32 @@ func parseSnapshotArgs(args []string, stderr io.Writer) (cliPaths, error) {
 
 func parseVerifyArgs(args []string, stderr io.Writer) (cliPaths, error) {
 	paths := defaultPaths()
+	if scopePath := scopeArgValue(args); scopePath != "" {
+		scope, err := changeconfig.LoadScope(scopePath)
+		if err != nil {
+			return cliPaths{}, err
+		}
+		paths.SnapshotPath = scope.SnapshotPath
+		paths.SignaturePath = scope.SignaturePath
+		if scope.PublicKeyPath != "" {
+			paths.PublicKeyPath = scope.PublicKeyPath
+		}
+		if scope.PinPath != "" {
+			paths.PinPath = scope.PinPath
+		}
+		if scope.ReportPath != "" {
+			paths.ReportPath = scope.ReportPath
+		}
+		paths.ScopePath = scopePath
+	}
 	flags := flag.NewFlagSet("verify", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	flags.StringVar(&paths.SnapshotPath, "baseline", paths.SnapshotPath, "Путь Baseline")
 	flags.StringVar(&paths.SignaturePath, "signature", paths.SignaturePath, "Путь подписи Baseline")
 	flags.StringVar(&paths.PublicKeyPath, "public-key", paths.PublicKeyPath, "Путь к открытому ключу")
-	flags.StringVar(&paths.PinPath, "pin-file", "", "Путь к закрепленному отпечатку ключа")
-	flags.StringVar(&paths.ReportPath, "report", "", "Путь JSON-отчета")
+	flags.StringVar(&paths.PinPath, "pin-file", paths.PinPath, "Путь к закрепленному отпечатку ключа")
+	flags.StringVar(&paths.ReportPath, "report", paths.ReportPath, "Путь JSON-отчета")
+	flags.StringVar(&paths.ScopePath, "scope", paths.ScopePath, "Путь JSON scope-файла")
 	if err := flags.Parse(args); err != nil {
 		return cliPaths{}, err
 	}
@@ -235,6 +270,19 @@ func parseRotateKeyArgs(args []string, stderr io.Writer) (cliPaths, error) {
 		return cliPaths{}, fmt.Errorf("неожиданные параметры: %v", flags.Args())
 	}
 	return paths, nil
+}
+
+func scopeArgValue(args []string) string {
+	for index, arg := range args {
+		if arg == "--scope" && index+1 < len(args) {
+			return args[index+1]
+		}
+		const prefix = "--scope="
+		if len(arg) >= len(prefix) && arg[:len(prefix)] == prefix {
+			return arg[len(prefix):]
+		}
+	}
+	return ""
 }
 
 func createKeys(output io.Writer, privateKeyPath, publicKeyPath string) error {
