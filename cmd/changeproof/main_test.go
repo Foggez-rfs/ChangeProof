@@ -261,3 +261,37 @@ func TestRunSnapshotWithCustomPathsSuccess(t *testing.T) {
 		t.Fatalf("подпись не создана: %v", err)
 	}
 }
+
+func TestParseSnapshotArgsFromScope(t *testing.T) {
+	testDirectory := t.TempDir()
+	rootDirectory := filepath.Join(testDirectory, "server")
+	scopePath := filepath.Join(testDirectory, "scope.json")
+	baselinePath := filepath.Join(testDirectory, "baseline.json")
+	signaturePath := filepath.Join(testDirectory, "baseline.sig")
+	privateKeyPath := filepath.Join(testDirectory, "private.key")
+
+	scopeJSON := `{"root":` +
+		`"` + rootDirectory + `","baseline":"` + baselinePath +
+		`","signature":"` + signaturePath + `","private_key":"` + privateKeyPath + `"}`
+	if err := os.WriteFile(scopePath, []byte(scopeJSON), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	var stderr bytes.Buffer
+	paths, err := parseSnapshotArgs([]string{"--scope", scopePath}, &stderr)
+	if err != nil {
+		t.Fatalf("не удалось загрузить scope: %v", err)
+	}
+	if paths.RootDirectory != rootDirectory {
+		t.Fatalf("неожиданный root: %s", paths.RootDirectory)
+	}
+	if paths.SnapshotPath != baselinePath {
+		t.Fatalf("неожиданный baseline: %s", paths.SnapshotPath)
+	}
+	if paths.SignaturePath != signaturePath {
+		t.Fatalf("неожиданная подпись: %s", paths.SignaturePath)
+	}
+	if paths.PrivateKeyPath != privateKeyPath {
+		t.Fatalf("неожиданный private key: %s", paths.PrivateKeyPath)
+	}
+}
