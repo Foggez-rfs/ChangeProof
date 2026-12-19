@@ -3,6 +3,7 @@ package storage
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -41,7 +42,8 @@ func TestSaveSnapshotAtomicallyReplacesExistingFile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("не удалось проверить baseline: %v", err)
 	}
-	if info.Mode().Perm() != 0600 {
+
+	if runtime.GOOS != "windows" && info.Mode().Perm() != 0600 {
 		t.Fatalf("ожидались права 0600, получены %o", info.Mode().Perm())
 	}
 
@@ -62,7 +64,10 @@ func TestValidateBaselinePathsRejectsTraversal(t *testing.T) {
 		CreatedAt: time.Now(),
 		RootPath:  rootDirectory,
 		Files: []snapshot.FileSnapshot{
-			{FilePath: filepath.Join(rootDirectory, "..", "outside.txt"), Hash: "0000000000000000000000000000000000000000000000000000000000000000"},
+			{
+				FilePath: filepath.Join(rootDirectory, "..", "outside.txt"),
+				Hash:     "0000000000000000000000000000000000000000000000000000000000000000",
+			},
 		},
 		Directories: []snapshot.DirectorySnapshot{
 			{DirectoryPath: rootDirectory},

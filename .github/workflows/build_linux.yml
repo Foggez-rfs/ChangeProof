@@ -1,3 +1,4 @@
+
 name: Build Linux
 
 on:
@@ -14,6 +15,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -25,7 +27,7 @@ jobs:
           cache: false
 
       - name: Run tests
-        run: go test ./...
+        run: go test -count=1 ./...
 
       - name: Build Linux amd64
         run: |

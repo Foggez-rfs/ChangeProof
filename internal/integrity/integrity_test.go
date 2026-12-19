@@ -72,6 +72,10 @@ func TestSignFileAtomicallyReplacesExistingSignature(t *testing.T) {
 		t.Fatalf("новая подпись не прошла проверку: %v", err)
 	}
 
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows ACL не отображается в os.FileMode; Unix-права 0600 здесь не проверяются")
+	}
+
 	info, err := os.Stat(signaturePath)
 	if err != nil {
 		t.Fatalf("не удалось проверить подпись: %v", err)
@@ -94,7 +98,7 @@ func TestPublicKeyPinAcceptsMatchingKeyAndRejectsDifferentKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := VerifyPublicKeyPin(publicKeyPath, pinPath); err != nil {
-		t.Fatalf("закрепленный ключ отклонён: %v", err)
+		t.Fatalf("закреплённый ключ отклонён: %v", err)
 	}
 
 	privateOther := filepath.Join(testDirectory, "other-private.key")

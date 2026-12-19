@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -284,10 +285,17 @@ func TestParseSnapshotArgsFromScope(t *testing.T) {
 	signaturePath := filepath.Join(testDirectory, "baseline.sig")
 	privateKeyPath := filepath.Join(testDirectory, "private.key")
 
-	scopeJSON := `{"root":` +
-		`"` + rootDirectory + `","baseline":"` + baselinePath +
-		`","signature":"` + signaturePath + `","private_key":"` + privateKeyPath + `"}`
-	if err := os.WriteFile(scopePath, []byte(scopeJSON), 0600); err != nil {
+	scopeJSON, err := json.Marshal(map[string]string{
+		"root":        rootDirectory,
+		"baseline":    baselinePath,
+		"signature":   signaturePath,
+		"private_key": privateKeyPath,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.WriteFile(scopePath, scopeJSON, 0600); err != nil {
 		t.Fatal(err)
 	}
 
