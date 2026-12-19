@@ -1,6 +1,7 @@
 package config
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
@@ -11,12 +12,16 @@ func TestLoadScope(t *testing.T) {
 	rootDirectory := filepath.Join(testDirectory, "server")
 	scopePath := filepath.Join(testDirectory, "scope.json")
 
-	content := []byte(`{
-  "root": "` + rootDirectory + `",
-  "baseline": "` + filepath.Join(testDirectory, "baseline.json") + `",
-  "signature": "` + filepath.Join(testDirectory, "baseline.sig") + `",
-  "private_key": "` + filepath.Join(testDirectory, "private.key") + `"
-}`)
+	content, err := json.Marshal(map[string]string{
+		"root":        rootDirectory,
+		"baseline":    filepath.Join(testDirectory, "baseline.json"),
+		"signature":   filepath.Join(testDirectory, "baseline.sig"),
+		"private_key": filepath.Join(testDirectory, "private.key"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	if err := os.WriteFile(scopePath, content, 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -51,6 +56,7 @@ func TestLoadScopeResolvesRelativePathsFromScopeFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	scopePath := filepath.Join(scopeDirectory, "scope.json")
+
 	content := []byte(`{
   "root": "../server",
   "baseline": "../state/baseline.json",
