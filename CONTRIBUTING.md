@@ -28,7 +28,8 @@
 ## 2. Сборка и базовые проверки
 
 ```bash
-# сборка
+# сборка (на Windows: go build -o changeproof.exe ./cmd/changeproof —
+# без .exe файл не запустится, Windows не умеет исполнять файлы без расширения)
 go build -o changeproof ./cmd/changeproof
 
 # обязательные проверки перед каждым коммитом
@@ -37,7 +38,7 @@ go vet ./...
 go test -race -count=1 ./...
 ```
 
-CI выполняет те же проверки на Linux и Windows (`.github/workflows/build.yml`); pull request должен проходить их на обеих платформах.
+CI выполняет те же проверки на Linux и Windows (`.github/workflows/build.yml`); pull request должен проходить их на обеих платформах. Быстрый демо-сценарий для ручной проверки сборки: `./scripts/demo.sh` (Unix) или `.\scripts\demo.ps1` (Windows).
 
 ## 3. Требования к коду
 

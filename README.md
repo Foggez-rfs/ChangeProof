@@ -101,13 +101,17 @@ chmod +x changeproof-linux-amd64 && mv changeproof-linux-amd64 /usr/local/bin/ch
 ```bash
 git clone https://github.com/Foggez-rfs/ChangeProof.git
 cd ChangeProof
-go build -o changeproof ./cmd/changeproof
+go build -o changeproof ./cmd/changeproof        # Linux / macOS
+# Windows — обязателен суффикс .exe: файл без расширения Windows запустить не сможет
+go build -o changeproof.exe ./cmd/changeproof
 ```
 
 Версию можно вшить при сборке (её покажут `version` и панель):
 
 ```bash
-go build -ldflags "-X changeproof/internal/version.Version=v0.1.0" -o changeproof ./cmd/changeproof
+go build -ldflags "-X changeproof/internal/version.Version=v0.1.0" -o changeproof ./cmd/changeproof        # Linux / macOS
+# Windows:
+go build -ldflags "-X changeproof/internal/version.Version=v0.1.0" -o changeproof.exe ./cmd/changeproof
 ```
 
 ### Docker
@@ -122,7 +126,9 @@ docker build -t changeproof .
 
 ## Быстрый старт
 
-Минимальный цикл «снять — проверить». Команды запускаются из каталога, где лежит бинарник; все пути можно переопределить флагами.
+Самый быстрый способ увидеть всё своими глазами — готовый сценарий одним запуском: `./scripts/demo.sh` (Linux/macOS) или `.\scripts\demo.ps1` (Windows PowerShell). Скрипт сам соберёт бинарник, создаст ключи и снимок, подменит файл, проверит восстановление и выведет сводку PASS/FAIL по каждому шагу.
+
+Ниже — те же шаги вручную. Команды запускаются из каталога, где лежит бинарник; все пути можно переопределить флагами.
 
 **Шаг 1. Ключи и pin.**
 
@@ -727,6 +733,7 @@ internal/web/           панель: server.go (маршруты), state.go (с
                         check.go (проверка), watch.go (наблюдение)
 internal/version/       версия (прошивается -ldflags)
 web/                    шаблоны, стили, JS панели (встраиваются в бинарник)
+scripts/                демо-сценарий одним запуском: demo.sh (Unix), demo.ps1 (Windows)
 ```
 
 Детальная карта «хочу поменять X — куда идти»: [ARCHITECTURE.md](ARCHITECTURE.md).

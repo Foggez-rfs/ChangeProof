@@ -100,13 +100,17 @@ chmod +x changeproof-linux-amd64 && mv changeproof-linux-amd64 /usr/local/bin/ch
 ```bash
 git clone https://github.com/Foggez-rfs/ChangeProof.git
 cd ChangeProof
-go build -o changeproof ./cmd/changeproof
+go build -o changeproof ./cmd/changeproof        # Linux / macOS
+# Windows - the .exe suffix is required: Windows cannot launch a file without an extension
+go build -o changeproof.exe ./cmd/changeproof
 ```
 
 Version can be baked in at build time (shown by `version` and the panel):
 
 ```bash
-go build -ldflags "-X changeproof/internal/version.Version=v0.1.0" -o changeproof ./cmd/changeproof
+go build -ldflags "-X changeproof/internal/version.Version=v0.1.0" -o changeproof ./cmd/changeproof        # Linux / macOS
+# Windows:
+go build -ldflags "-X changeproof/internal/version.Version=v0.1.0" -o changeproof.exe ./cmd/changeproof
 ```
 
 ### Docker
