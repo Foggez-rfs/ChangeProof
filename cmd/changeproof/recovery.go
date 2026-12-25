@@ -56,12 +56,14 @@ func commitSnapshotPair(
 		}
 		return fmt.Errorf("не удалось установить новый Baseline: %w", err)
 	}
+	_ = filetx.SyncDir(filepath.Dir(snapshotPath))
 	if err := os.Rename(nextSignature, signaturePath); err != nil {
 		if recoveryErr := recoverSnapshotPair(snapshotPath, signaturePath); recoveryErr != nil {
 			return fmt.Errorf("не удалось установить новую подпись: %v; откат не завершен: %w", err, recoveryErr)
 		}
 		return fmt.Errorf("не удалось установить новую подпись: %w", err)
 	}
+	_ = filetx.SyncDir(filepath.Dir(signaturePath))
 
 	if err := filetx.WriteCommitMarker(journalPath + ".committed"); err != nil {
 		if recoveryErr := recoverSnapshotPair(snapshotPath, signaturePath); recoveryErr != nil {

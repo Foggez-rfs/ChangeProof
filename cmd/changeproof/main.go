@@ -49,6 +49,22 @@ func run(args []string, stdout, stderr io.Writer) int {
 			printParamsError(stderr, err)
 			return 2
 		}
+		if paths.PinOnly {
+			// Пересоздание pin для СУЩЕСТВУЮЩЕЙ пары: init-key без этого флага
+			// отказал бы («ключ уже существует»), и pin было бы не восстановить.
+			if err := integrity.CreatePublicKeyPin(paths.PublicKeyPath, paths.PinPath); err != nil {
+				fmt.Fprintf(stderr, "Ошибка закрепления открытого ключа: %v\n", err)
+				return 1
+			}
+			fmt.Fprintf(stdout, "Открытый ключ закреплен: %s\n", paths.PinPath)
+			fingerprint, err := integrity.PublicKeyFingerprint(paths.PublicKeyPath)
+			if err != nil {
+				fmt.Fprintf(stderr, "Не удалось вычислить отпечаток: %v\n", err)
+				return 1
+			}
+			fmt.Fprintf(stdout, "SHA-256 fingerprint (сохраните отдельно): %s\n", fingerprint)
+			return 0
+		}
 		if err := createKeys(stdout, paths.PrivateKeyPath, paths.PublicKeyPath); err != nil {
 			fmt.Fprintf(stderr, "Ошибка создания ключей: %v\n", err)
 			return 1
@@ -95,7 +111,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		}
 		fmt.Fprintf(stdout, "Новый SHA-256 fingerprint: %s\n", fingerprint)
 		fmt.Fprintln(stdout, "Обновляйте доверенный fingerprint только после проверки новой пары по независимому каналу.")
-		warnStalePinAfterRotation(stdout, paths.PublicKeyPath)
+		warnStalePinAfterRotation(stdout, paths.PinPath)
 
 	case "snapshot":
 		paths, err := parseSnapshotArgs(args[1:], stderr)
@@ -179,8 +195,8 @@ func printUsage(output io.Writer) {
 	fmt.Fprintln(output, "Параметры:")
 	fmt.Fprintln(output, "  snapshot:   --root (обязателен), --baseline, --signature, --private-key, --scope")
 	fmt.Fprintln(output, "  verify:     --baseline, --signature, --public-key, --pin-file | --trusted-key-sha256, --report, --scope, --fail-on")
-	fmt.Fprintln(output, "  init-key:   --private-key, --public-key, --pin-file, --pin")
-	fmt.Fprintln(output, "  rotate-key: --private-key, --public-key, --backup-dir")
+	fmt.Fprintln(output, "  init-key:   --private-key, --public-key, --pin-file, --pin, --pin-only")
+	fmt.Fprintln(output, "  rotate-key: --private-key, --public-key, --backup-dir, --pin-file")
 	fmt.Fprintln(output, "  collect:    --timeout")
 	fmt.Fprintln(output, "  web:        --address, --baseline, --signature, --public-key, --pin-file, --check-interval, --allow-non-loopback, --scope")
 	fmt.Fprintln(output)
@@ -188,16 +204,19 @@ func printUsage(output io.Writer) {
 }
 
 // warnStalePinAfterRotation напоминает о существующем pin-файле, который
-// продолжает относиться к старому ключу. Файл намеренно не обновляется
+// продолжает относиться к старому ключу. Путь pin подсказывается флагом
+// --pin-file (по умолчанию <открытый ключ>.pin). Файл намеренно не обновляется
 // автоматически: пересоздание pin без проверки нового ключа по доверенному
 // каналу разрушило бы модель доверия.
-func warnStalePinAfterRotation(output io.Writer, publicKeyPath string) {
-	pinPath := publicKeyPath + ".pin"
+func warnStalePinAfterRotation(output io.Writer, pinPath string) {
+	if pinPath == "" {
+		return
+	}
 	if _, err := os.Lstat(pinPath); err != nil {
 		return
 	}
 	fmt.Fprintf(output, "ПРЕДУПРЕЖДЕНИЕ: найден pin-файл %s — он относится к старому ключу.\n", pinPath)
-	fmt.Fprintln(output, "Пересоздайте его (init-key --pin) только после проверки нового отпечатка по доверенному каналу.")
+	fmt.Fprintln(output, "Пересоздайте его (init-key --pin-only) только после проверки нового отпечатка по доверенному каналу.")
 }
 
 func createKeys(output io.Writer, privateKeyPath, publicKeyPath string) error {

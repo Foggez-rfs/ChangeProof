@@ -160,3 +160,62 @@ func TestWatchReportWithoutWatchIsEmpty(t *testing.T) {
 		t.Fatalf("diff не должен быть задан без наблюдения: %+v", report.Diff)
 	}
 }
+
+func TestWatchReportsFatalErrorWhenFolderDisappears(t *testing.T) {
+	folder := t.TempDir()
+	handler := newTestHandler(t)
+
+	if err := os.WriteFile(filepath.Join(folder, "a.txt"), []byte("x"), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	code, report := postWatch(t, handler, "/api/watch", fmt.Sprintf(`{"path":%q}`, folder))
+	if code != http.StatusOK || !report.Watching {
+		t.Fatalf("наблюдение не включилось: %d %+v", code, report)
+	}
+
+	// Папка исчезает целиком; следующий скан должен сообщить фатальную ошибку.
+	if err := os.RemoveAll(folder); err != nil {
+		t.Fatal(err)
+	}
+
+	postWatch(t, handler, "/api/watch/scan", `{}`)
+
+	deadline := time.Now().Add(3 * time.Second)
+	var finalReport watchReport
+	for {
+		finalReport = getWatch(t, handler)
+		if !finalReport.Scanning {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("скан не завершился за отведенное время")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+
+	if finalReport.Error == "" {
+		t.Fatalf("ожидалась фатальная ошибка о недоступности папки: %+v", finalReport)
+	}
+	if finalReport.Watching {
+		t.Log("наблюдение сохранено: пользователь видит ошибку и может остановить или сменить путь")
+	}
+}
+
+func TestWatchRejectsOversizedFolder(t *testing.T) {
+	previousLimit := watchMaxFiles
+	watchMaxFiles = 2
+	t.Cleanup(func() { watchMaxFiles = previousLimit })
+
+	folder := t.TempDir()
+	for _, name := range []string{"a.txt", "b.txt", "c.txt"} {
+		if err := os.WriteFile(filepath.Join(folder, name), []byte("x"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	code, report := postWatch(t, newTestHandler(t), "/api/watch", fmt.Sprintf(`{"path":%q}`, folder))
+	if code != http.StatusBadRequest || report.Error == "" {
+		t.Fatalf("ожидался отказ для папки сверх лимита: %d %+v", code, report)
+	}
+}

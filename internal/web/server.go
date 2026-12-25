@@ -62,6 +62,20 @@ type webServer struct {
 	handler http.Handler
 }
 
+// securityHeaders навешивает базовые защитные заголовки на все ответы.
+// Панель раздаёт только свои статику и JSON, поэтому строгий CSP безопасен.
+func securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		header := w.Header()
+		header.Set("X-Content-Type-Options", "nosniff")
+		header.Set("X-Frame-Options", "DENY")
+		header.Set("Referrer-Policy", "no-referrer")
+		header.Set("Content-Security-Policy",
+			"default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'")
+		next.ServeHTTP(w, r)
+	})
+}
+
 // newWebServer собирает mux. Добавление нового API-эндпоинта:
 // 1) обработчик — в state.go; 2) маршрут — сюда.
 func newWebServer(options Options) (*webServer, error) {
@@ -115,7 +129,7 @@ func newWebServer(options Options) (*webServer, error) {
 	mux.Handle("/api/watch/scan", methodHandler(http.HandlerFunc(state.handleWatchScan), http.MethodPost))
 	mux.Handle("/api/watch/stop", methodHandler(http.HandlerFunc(state.handleWatchStop), http.MethodPost))
 
-	return &webServer{state: state, handler: mux}, nil
+	return &webServer{state: state, handler: securityHeaders(mux)}, nil
 }
 
 func methodAllowed(w http.ResponseWriter, r *http.Request, allowedMethods ...string) bool {
@@ -157,6 +171,21 @@ func validateAddress(address string, allowNonLoopback bool) error {
 	return fmt.Errorf("веб-сервер разрешено запускать только на loopback-адресе; для внешнего доступа используйте флаг --allow-non-loopback")
 }
 
+// displayURL превращает адрес привязки в ссылку, по которой панель реально
+// откроется: при привязке к 0.0.0.0/:: браузеру нужен 127.0.0.1.
+func displayURL(address string) string {
+	host, port, err := net.SplitHostPort(address)
+	if err != nil {
+		return "http://" + address
+	}
+
+	switch strings.ToLower(strings.Trim(host, "[]")) {
+	case "", "0.0.0.0", "::":
+		return "http://127.0.0.1:" + port
+	}
+	return "http://" + address
+}
+
 // Start запускает локальную веб-панель и блокируется до остановки (Ctrl+C).
 func Start(options Options) error {
 	if options.Address == "" {
@@ -179,7 +208,7 @@ func Start(options Options) error {
 	}
 
 	fmt.Println("ChangeProof запущен.")
-	fmt.Println("Веб-интерфейс: http://" + options.Address)
+	fmt.Println("Веб-интерфейс: " + displayURL(options.Address))
 	fmt.Println("Версия: " + version.Version)
 	if options.AllowNonLoopback {
 		fmt.Println("ПРЕДУПРЕЖДЕНИЕ: панель доступна по сети; аутентификации нет — используйте только в доверенном окружении.")

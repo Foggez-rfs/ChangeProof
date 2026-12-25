@@ -24,6 +24,7 @@ type cliPaths struct {
 	Address            string
 	ReportPath         string
 	CreatePin          bool
+	PinOnly            bool
 	ScopePath          string
 	FailOn             string
 	CheckInterval      time.Duration
@@ -60,6 +61,7 @@ func parseInitKeyArgs(args []string, stderr io.Writer) (cliPaths, error) {
 	flags.StringVar(&paths.PublicKeyPath, "public-key", paths.PublicKeyPath, "Путь к открытому ключу")
 	flags.StringVar(&paths.PinPath, "pin-file", "", "Путь к файлу отпечатка")
 	flags.BoolVar(&paths.CreatePin, "pin", false, "Создать отпечаток открытого ключа")
+	flags.BoolVar(&paths.PinOnly, "pin-only", false, "Пересоздать pin-файл для СУЩЕСТВУЮЩЕГО открытого ключа (без генерации ключей)")
 	if err := flags.Parse(args); err != nil {
 		return cliPaths{}, err
 	}
@@ -197,11 +199,15 @@ func parseRotateKeyArgs(args []string, stderr io.Writer) (cliPaths, error) {
 	flags.StringVar(&paths.PrivateKeyPath, "private-key", paths.PrivateKeyPath, "Путь к закрытому ключу")
 	flags.StringVar(&paths.PublicKeyPath, "public-key", paths.PublicKeyPath, "Путь к открытому ключу")
 	flags.StringVar(&paths.BackupDir, "backup-dir", paths.BackupDir, "Каталог резервных ключей")
+	flags.StringVar(&paths.PinPath, "pin-file", "", "Путь к pin-файлу для предупреждения об устаревшем отпечатке (по умолчанию <открытый ключ>.pin)")
 	if err := flags.Parse(args); err != nil {
 		return cliPaths{}, err
 	}
 	if flags.NArg() != 0 {
 		return cliPaths{}, fmt.Errorf("неожиданные параметры: %v", flags.Args())
+	}
+	if paths.PinPath == "" {
+		paths.PinPath = paths.PublicKeyPath + ".pin"
 	}
 	return paths, nil
 }

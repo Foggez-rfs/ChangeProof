@@ -76,6 +76,8 @@ func SaveSnapshot(baseline snapshot.Baseline, savePath string) error {
 	if err := os.Rename(tempPath, savePath); err != nil {
 		return fmt.Errorf("не удалось атомарно заменить снимок: %w", err)
 	}
+	// rename должен пережить сбой питания: сбрасываем каталог на диск.
+	_ = filetx.SyncDir(saveDirectory)
 
 	cleanup = false
 

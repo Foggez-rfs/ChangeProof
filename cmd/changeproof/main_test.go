@@ -609,3 +609,71 @@ func TestWriteJSONReportCreatesValidFile(t *testing.T) {
 		t.Fatalf("ожидался один CHANGED, получено %d", report.Summary.Changed)
 	}
 }
+
+func TestInitKeyPinOnlyRegeneratesPinForExistingKeys(t *testing.T) {
+	chdirTemp(t)
+
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+
+	if exitCode := run([]string{"init-key"}, &stdout, &stderr); exitCode != 0 {
+		t.Fatalf("init-key завершился с кодом %d: %s", exitCode, stderr.String())
+	}
+	if _, err := os.Stat(filepath.Join("keys", "baseline_public.key.pin")); !os.IsNotExist(err) {
+		t.Fatalf("pin не должен был создаться без --pin: %v", err)
+	}
+
+	stdout.Reset()
+	if exitCode := run([]string{"init-key", "--pin-only"}, &stdout, &stderr); exitCode != 0 {
+		t.Fatalf("init-key --pin-only завершился с кодом %d: %s", exitCode, stderr.String())
+	}
+
+	pinPath := filepath.Join("keys", "baseline_public.key.pin")
+	pinContent, err := os.ReadFile(pinPath)
+	if err != nil {
+		t.Fatalf("pin-файл не пересоздан: %v", err)
+	}
+
+	fingerprint, err := integrity.PublicKeyFingerprint(filepath.Join("keys", "baseline_public.key"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.TrimSpace(string(pinContent)) != fingerprint {
+		t.Fatalf("pin не соответствует отпечатку существующего ключа: %q != %s", pinContent, fingerprint)
+	}
+}
+
+func TestRotateKeyWarnsAboutStalePin(t *testing.T) {
+	chdirTemp(t)
+
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+
+	if exitCode := run([]string{"init-key", "--pin"}, &stdout, &stderr); exitCode != 0 {
+		t.Fatalf("init-key завершился с кодом %d: %s", exitCode, stderr.String())
+	}
+
+	stdout.Reset()
+	if exitCode := run([]string{"rotate-key"}, &stdout, &stderr); exitCode != 0 {
+		t.Fatalf("rotate-key завершился с кодом %d: %s", exitCode, stderr.String())
+	}
+	if !strings.Contains(stdout.String(), "ПРЕДУПРЕЖДЕНИЕ") {
+		t.Fatalf("предупреждение об устаревшем pin не выведено: %q", stdout.String())
+	}
+
+	// Кастомный путь pin тоже должен попадать в предупреждение.
+	// Pin по кастомному пути создаётся флагом --pin-only (ключи уже есть).
+	stdout.Reset()
+	stderr.Reset()
+	if exitCode := run([]string{"init-key", "--pin-only", "--pin-file", "custom.pin"}, &stdout, &stderr); exitCode != 0 {
+		t.Fatalf("init-key --pin-only завершился с кодом %d: %s", exitCode, stderr.String())
+	}
+
+	stdout.Reset()
+	if exitCode := run([]string{"rotate-key", "--pin-file", "custom.pin"}, &stdout, &stderr); exitCode != 0 {
+		t.Fatalf("rotate-key с --pin-file завершился с кодом %d: %s", exitCode, stderr.String())
+	}
+	if !strings.Contains(stdout.String(), "custom.pin") {
+		t.Fatalf("кастомный pin-путь не упомянут в предупреждении: %q", stdout.String())
+	}
+}

@@ -86,7 +86,14 @@ func WriteDurableAtomic(path, pattern string, content []byte) error {
 	if err := file.Close(); err != nil {
 		return err
 	}
-	return os.Rename(tempPath, path)
+	if err := os.Rename(tempPath, path); err != nil {
+		return err
+	}
+	// Каталог синхронизируем без возврата ошибки: на экзотических ФС
+	// (сетевые шары и т.п.) dir-sync может падать, и это не повод
+	// ронять запись, которая уже прошла.
+	_ = SyncDir(filepath.Dir(path))
+	return nil
 }
 
 // WriteJSONAtomic сериализует value в JSON и атомарно записывает его в path.
