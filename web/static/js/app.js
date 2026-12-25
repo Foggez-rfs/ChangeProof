@@ -103,6 +103,32 @@ function formatTime(isoString) {
     return date.toLocaleString();
 }
 
+// «12 с назад» — время последнего события глазами пользователя,
+// а не только absolute-строкой.
+function timeAgo(isoString) {
+    if (!isoString) {
+        return "";
+    }
+    const date = new Date(isoString);
+    if (Number.isNaN(date.getTime())) {
+        return "";
+    }
+    const seconds = Math.max(0, Math.floor((Date.now() - date.getTime()) / 1000));
+    if (seconds < 10) {
+        return "только что";
+    }
+    if (seconds < 60) {
+        return `${seconds} с назад`;
+    }
+    if (seconds < 3600) {
+        return `${Math.floor(seconds / 60)} мин назад`;
+    }
+    if (seconds < 86400) {
+        return `${Math.floor(seconds / 3600)} ч назад`;
+    }
+    return `${Math.floor(seconds / 86400)} дн назад`;
+}
+
 function formatUptime(totalSeconds) {
     if (typeof totalSeconds !== "number" || Number.isNaN(totalSeconds)) {
         return "—";
@@ -262,6 +288,7 @@ function renderStatus(status) {
     const lastCheck = status.last_check;
     if (lastCheck) {
         setText("stat-last-check", formatTime(lastCheck.checked_at));
+        document.getElementById("stat-last-check").title = "Проверка выполнялась " + timeAgo(lastCheck.checked_at);
         const deviationCount =
             (lastCheck.summary.changed || 0) +
             (lastCheck.summary.missing || 0) +
@@ -400,6 +427,9 @@ function renderWatch(report) {
 
     setText("watch-current-path", report.path || "—");
     setText("watch-last-scan", report.last_scan_at ? formatTime(report.last_scan_at) : "—");
+    if (report.last_scan_at) {
+        document.getElementById("watch-last-scan").title = "Скан выполнялся " + timeAgo(report.last_scan_at);
+    }
     setText("watch-total-files", String(report.total_files));
     setText("watch-total-size", formatBytes(report.total_size_bytes));
     setText("watch-errors", String(report.scan_errors));
@@ -475,6 +505,13 @@ async function startWatch() {
         renderWatch(report);
         if (!response.ok) {
             showWatchError(report.error || "Не удалось включить наблюдение");
+        } else {
+            // Путь запоминаем: при следующем открытии панели не надо вводить заново.
+            try {
+                localStorage.setItem("changeproof-watch-path", path);
+            } catch (storageError) {
+                // приватный режим и т.п. — просто продолжаем без запоминания
+            }
         }
     } catch (error) {
         showWatchError("Нет связи с ядром ChangeProof");
@@ -521,5 +558,27 @@ async function stopWatch() {
     }
 });
 
+// Путь, который пользователь вводил в прошлый раз, подставляем сразу.
+try {
+    const savedPath = localStorage.getItem("changeproof-watch-path");
+    const pathInput = document.getElementById("watch-path");
+    if (savedPath && pathInput && !pathInput.value) {
+        pathInput.value = savedPath;
+    }
+} catch (storageError) {
+    // нет доступа к localStorage — вводим вручную
+}
+
 refresh();
-setInterval(refresh, REFRESH_INTERVAL_MS);
+
+// Пока вкладка спрятана, дёргать API незачем — при возврате обновляемся сразу.
+let pollTimer = setInterval(refresh, REFRESH_INTERVAL_MS);
+
+document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+        clearInterval(pollTimer);
+    } else {
+        refresh();
+        pollTimer = setInterval(refresh, REFRESH_INTERVAL_MS);
+    }
+});

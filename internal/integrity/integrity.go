@@ -55,6 +55,8 @@ func ValidateKeyPair(privateKeyPath, publicKeyPath string) error {
 	if err != nil {
 		return err
 	}
+	defer zeroBytes(privateKeyText)
+
 	publicKey, err := hex.DecodeString(strings.TrimSpace(string(publicKeyText)))
 	if err != nil || len(publicKey) != ed25519.PublicKeySize {
 		return fmt.Errorf("открытый ключ имеет некорректный формат")
@@ -235,12 +237,14 @@ func GenerateKeyPair(privateKeyPath, publicKeyPath string) error {
 		}
 		return fmt.Errorf("не удалось установить закрытый ключ: %w", err)
 	}
+	_ = filetx.SyncDir(filepath.Dir(privateKeyPath))
 	if err := os.Link(publicTemp, publicKeyPath); err != nil {
 		if recoveryErr := recoverKeyPairTransaction(privateKeyPath, publicKeyPath); recoveryErr != nil {
 			return fmt.Errorf("не удалось установить открытый ключ: %v; откат не завершен: %w", err, recoveryErr)
 		}
 		return fmt.Errorf("не удалось установить открытый ключ: %w", err)
 	}
+	_ = filetx.SyncDir(filepath.Dir(publicKeyPath))
 
 	if err := filetx.WriteCommitMarker(journalPath + ".committed"); err != nil {
 		if recoveryErr := recoverKeyPairTransaction(privateKeyPath, publicKeyPath); recoveryErr != nil {
@@ -594,6 +598,8 @@ func SignFile(filePath, privateKeyPath, signaturePath string) error {
 	if err != nil {
 		return err
 	}
+	// Ключ больше нигде не нужен: после подписания затираем его байты в памяти.
+	defer zeroBytes(privateKeyText)
 
 	signature := ed25519.Sign(privateKey, fileContent)
 	signatureText := hex.EncodeToString(signature) + "\n"
@@ -638,10 +644,19 @@ func SignFile(filePath, privateKeyPath, signaturePath string) error {
 	if err := os.Rename(tempPath, signaturePath); err != nil {
 		return fmt.Errorf("не удалось атомарно заменить подпись: %w", err)
 	}
+	_ = filetx.SyncDir(saveDirectory)
 
 	cleanup = false
 
 	return nil
+}
+
+// zeroBytes затирает срез нулями — для ключевого материала, который
+// не должен оставаться в памяти дольше необходимого.
+func zeroBytes(data []byte) {
+	for i := range data {
+		data[i] = 0
+	}
 }
 
 // VerifyFile проверяет подпись файла открытым ключом.

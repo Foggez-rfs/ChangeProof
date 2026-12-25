@@ -32,6 +32,14 @@ import (
 // (полные счётчики возвращаются отдельно, чтобы ничего не терялось).
 const watchMaxChanges = 1000
 
+// Лимиты наблюдаемой папки. Переменные, а не константы — чтобы тесты могли
+// подставить маленькие значения. Если папка больше — скан завершается
+// фатальной ошибкой, а не «частично отработавшим» снимком.
+var (
+	watchMaxFiles      = 200000
+	watchMaxTotalBytes = int64(2 << 30) // 2 ГиБ
+)
+
 // watchEntry — состояние одного файла в снимке наблюдения.
 type watchEntry struct {
 	Hash string // SHA-256 содержимого; для symlink — "link:<цель>"
@@ -233,13 +241,19 @@ func (state *serverState) runWatchScan() {
 
 // scanWatchFolder делает снимок папки: обычные файлы — по содержимому
 // (snapshot.CalculateHash, с защитой от изменения файла во время чтения),
-// symlink — по цели. Ошибки отдельных файлов не прерывают скан.
+// symlink — по цели. Ошибки отдельных файлов не прерывают скан, но ошибка
+// самого корня (папка исчезла, нет доступа) — фатальна для всего скана.
 func scanWatchFolder(rootPath string) (map[string]watchEntry, []string, error) {
 	entries := make(map[string]watchEntry)
 	var scanErrors []string
+	var totalBytes int64
 
 	err := filepath.WalkDir(rootPath, func(path string, dirEntry os.DirEntry, walkErr error) error {
 		if walkErr != nil {
+			if path == rootPath {
+				// Корень недоступен: результат скана недействителен целиком.
+				return fmt.Errorf("папка наблюдения недоступна: %w", walkErr)
+			}
 			scanErrors = append(scanErrors, fmt.Sprintf("%s: %v", path, walkErr))
 			return nil
 		}
@@ -256,6 +270,9 @@ func scanWatchFolder(rootPath string) (map[string]watchEntry, []string, error) {
 				return nil
 			}
 			entries[relativePath] = watchEntry{Hash: "link:" + target}
+			if len(entries) > watchMaxFiles {
+				return fmt.Errorf("в папке больше %d файлов — наблюдение за ней не включить", watchMaxFiles)
+			}
 			return nil
 		}
 
@@ -269,6 +286,14 @@ func scanWatchFolder(rootPath string) (map[string]watchEntry, []string, error) {
 			return nil
 		}
 		entries[relativePath] = watchEntry{Hash: file.Hash, Size: file.Size}
+		totalBytes += file.Size
+
+		if len(entries) > watchMaxFiles {
+			return fmt.Errorf("в папке больше %d файлов — наблюдение за ней не включить", watchMaxFiles)
+		}
+		if totalBytes > watchMaxTotalBytes {
+			return fmt.Errorf("папка больше %d байт — наблюдение за ней не включить", watchMaxTotalBytes)
+		}
 		return nil
 	})
 
@@ -342,8 +367,22 @@ func (state *serverState) handleWatch(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, report)
 }
 
-// handleWatchScan: POST — скан наблюдаемой папки прямо сейчас.
+// handleWatchScan: POST — скан наблюдаемой папки прямо сейчас (не чаще
+// раза в секунду — остальное 429).
 func (state *serverState) handleWatchScan(w http.ResponseWriter, r *http.Request) {
+	state.watchMu.Lock()
+	now := time.Now()
+	tooSoon := now.Sub(state.lastManualScan) < minManualStartInterval
+	if !tooSoon {
+		state.lastManualScan = now
+	}
+	state.watchMu.Unlock()
+
+	if tooSoon {
+		writeJSON(w, http.StatusTooManyRequests, map[string]string{"status": "slow_down"})
+		return
+	}
+
 	started := state.startWatchScan()
 
 	status := "started"

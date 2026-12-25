@@ -61,8 +61,13 @@ type baselineInfo struct {
 	TotalSizeBytes int64  `json:"total_size_bytes"`
 }
 
+// minManualStartInterval — минимальная пауза между ручными запусками
+// проверки и скана. Чистая защита от долбёжки API: тяжёлую работу всё равно
+// нельзя распараллелить, а лишние 429 дешевле, чем очередь из сканов.
+const minManualStartInterval = time.Second
+
 // serverState — общее состояние панели. Изменяемые поля защищены двумя мьютексами:
-//   - mu — проверка Baseline (checking, lastCheck) и кэш Baseline;
+//   - mu — проверка Baseline (checking, lastCheck), кэш Baseline и lastManualCheck;
 //   - watchMu — наблюдение за папкой (см. watch.go): скан может идти долго
 //     и не должен блокировать опрос /api/status.
 type serverState struct {
@@ -70,14 +75,16 @@ type serverState struct {
 	startedAt time.Time
 	host      hostInfo
 
-	mu          sync.Mutex
-	checking    bool
-	lastCheck   *CheckOutcome
-	baseline    *baselineInfo
-	baselineMod time.Time
+	mu              sync.Mutex
+	checking        bool
+	lastCheck       *CheckOutcome
+	baseline        *baselineInfo
+	baselineMod     time.Time
+	lastManualCheck time.Time
 
-	watchMu sync.Mutex
-	watch   watchState
+	watchMu        sync.Mutex
+	watch          watchState
+	lastManualScan time.Time
 }
 
 func newServerState(options Options) *serverState {
@@ -188,7 +195,21 @@ func (state *serverState) handleStatus(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleCheckStart отвечает на POST /api/check — запуск проверки по кнопке.
+// Чаще раза в секунду вручную запускать бессмысленно: отвечаем 429.
 func (state *serverState) handleCheckStart(w http.ResponseWriter, r *http.Request) {
+	state.mu.Lock()
+	now := time.Now()
+	tooSoon := now.Sub(state.lastManualCheck) < minManualStartInterval
+	if !tooSoon {
+		state.lastManualCheck = now
+	}
+	state.mu.Unlock()
+
+	if tooSoon {
+		writeJSON(w, http.StatusTooManyRequests, map[string]string{"status": "slow_down"})
+		return
+	}
+
 	started := state.startCheck()
 
 	status := "started"

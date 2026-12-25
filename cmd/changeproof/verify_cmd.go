@@ -94,7 +94,9 @@ func verifySnapshot(output io.Writer, paths cliPaths) (int, error) {
 			return 0, fmt.Errorf("отказ проверки закрепленного ключа: %w", err)
 		}
 	} else {
-		return 0, fmt.Errorf("для проверки требуется --trusted-key-sha256 или отдельно защищенный --pin-file")
+		return 0, fmt.Errorf(
+			"для проверки требуется --trusted-key-sha256 или отдельно защищенный --pin-file; " +
+				"если pin потерялся — пересоздайте его для существующей пары: changeproof init-key --pin-only")
 	}
 
 	if err := recoverSnapshotPair(paths.SnapshotPath, paths.SignaturePath); err != nil {
