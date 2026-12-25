@@ -145,6 +145,7 @@ ChangeProof состоит из трёх слоёв: CLI (`cmd/changeproof`), д
 | Стили панели | `web/static/css/style.css` |
 | Встраивание статики в бинарник | `web/assets.go` |
 | Docker | `Dockerfile`, `docker-compose.yml`, `.dockerignore` |
+| Демо-сценарий одним запуском (сборка, ключи, снимок, взлом, проверка) | `scripts/demo.sh` (Unix), `scripts/demo.ps1` (Windows, ASCII — см. комментарий в файле) |
 | CI и релизы | `.github/workflows/build.yml` |
 
 При добавлении нового файла или пакета таблицу необходимо дополнить.
@@ -197,6 +198,8 @@ cd data/demo
   --baseline state/baseline.json --signature state/baseline.sig \
   --public-key keys/baseline_public.key --pin-file keys/baseline_public.key.pin
 ```
+
+На Windows при сборке указывайте суффикс `.exe` (`go build -o data/bin/changeproof.exe ...`): файл без расширения Windows запустить не сможет и вместо запуска покажет диалог «С помощью чего вы хотите открыть этот файл». Готовый сценарий проверки демо-цикла — `scripts/demo.ps1` (Windows) и `scripts/demo.sh` (Unix).
 
 Ручной сценарий проверки после правок в `internal/integrity` или транзакциях:
 

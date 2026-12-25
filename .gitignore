@@ -24,6 +24,10 @@ profile.cov
 
 # Build output
 dist/
+# Локальные сборки и папка демо-сценария scripts/demo.sh / demo.ps1
+/changeproof
+/changeproof.exe
+/demo/
 
 # Docker runtime data (baseline, keys, панель)
 data/
