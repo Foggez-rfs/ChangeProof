@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"strconv"
 	"strings"
@@ -22,10 +23,16 @@ func getOSVersion(ctx context.Context) (string, error) {
 	}
 	defer file.Close()
 
+	return parseOSRelease(ctx, file)
+}
+
+// parseOSRelease извлекает версию ОС из содержимого os-release:
+// сначала PRETTY_NAME, затем VERSION_ID. Выделено отдельно для тестируемости.
+func parseOSRelease(ctx context.Context, reader io.Reader) (string, error) {
 	var prettyName string
 	var versionID string
 
-	scanner := bufio.NewScanner(file)
+	scanner := bufio.NewScanner(reader)
 
 	for scanner.Scan() {
 		if err := ctx.Err(); err != nil {
@@ -37,6 +44,7 @@ func getOSVersion(ctx context.Context) (string, error) {
 			continue
 		}
 
+		key = strings.TrimSpace(key)
 		value = strings.TrimSpace(value)
 
 		if len(value) >= 2 {
@@ -58,7 +66,7 @@ func getOSVersion(ctx context.Context) (string, error) {
 	}
 
 	if err := scanner.Err(); err != nil {
-		return "", fmt.Errorf("ошибка чтения /etc/os-release: %w", err)
+		return "", fmt.Errorf("ошибка чтения os-release: %w", err)
 	}
 
 	if prettyName != "" {

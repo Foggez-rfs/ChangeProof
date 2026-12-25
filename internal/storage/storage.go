@@ -8,8 +8,13 @@ import (
 	"path/filepath"
 	"strings"
 
+	"changeproof/internal/filetx"
 	"changeproof/internal/snapshot"
 )
+
+// maxBaselineFileBytes ограничивает размер загружаемого Baseline
+// (защита от исчерпания памяти повреждённым или подменённым файлом).
+const maxBaselineFileBytes = 64 << 20
 
 // SaveSnapshot сохраняет полный Baseline в JSON.
 func SaveSnapshot(baseline snapshot.Baseline, savePath string) error {
@@ -79,7 +84,7 @@ func SaveSnapshot(baseline snapshot.Baseline, savePath string) error {
 
 // LoadSnapshot загружает Baseline и проверяет его структуру.
 func LoadSnapshot(savePath string) (snapshot.Baseline, error) {
-	jsonData, err := os.ReadFile(savePath)
+	jsonData, err := filetx.ReadFileLimited(savePath, maxBaselineFileBytes)
 	if err != nil {
 		return snapshot.Baseline{}, fmt.Errorf(
 			"не удалось прочитать снимок: %w", err,
