@@ -562,7 +562,7 @@ docker build -t changeproof .
 
 CI: a single workflow — gofmt, vet, race-enabled tests on Linux and Windows; pushing a `v*` tag publishes a Release with binaries for both platforms and `SHA256SUMS.txt`.
 
-History — [CHANGELOG.md](CHANGELOG.md), developer notes — [CONTRIBUTING.md](CONTRIBUTING.md), vulnerability reporting — [SECURITY.md](SECURITY.md).
+History — [CHANGELOG.md](CHANGELOG.md), vulnerability reporting — [SECURITY.md](SECURITY.md).
 
 ---
 

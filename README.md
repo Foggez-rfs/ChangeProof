@@ -751,7 +751,7 @@ docker build -t changeproof .
 
 CI: единый workflow — gofmt, vet, тесты с детектором гонок на Linux и Windows; при пуше тега `v*` публикуется Release с бинарниками обеих платформ и `SHA256SUMS.txt`.
 
-История изменений — [CHANGELOG.md](CHANGELOG.md), заметки разработчика — [CONTRIBUTING.md](CONTRIBUTING.md), сообщение об уязвимостях — [SECURITY.md](SECURITY.md).
+История изменений — [CHANGELOG.md](CHANGELOG.md), сообщение об уязвимостях — [SECURITY.md](SECURITY.md).
 
 ---
 
