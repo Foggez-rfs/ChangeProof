@@ -1,0 +1,29 @@
+# ChangeProof — живая веб-панель в Docker.
+#
+# Подготовка артефактов (выполняется один раз):
+#   mkdir -p data monitored
+#   docker run --rm -v "$PWD/data:/data" changeproof:local \
+#     init-key --pin \
+#       --private-key /data/baseline_private.key \
+#       --public-key  /data/baseline_public.key
+#   docker run --rm -v "$PWD/data:/data" -v "$PWD/monitored:/monitored:ro" changeproof:local \
+#     snapshot --root /monitored \
+#       --baseline  /data/baseline.json \
+#       --signature /data/baseline.sig
+#
+# Закрытый ключ в контейнер панели не монтируется: панели достаточно
+# открытого ключа, pin-файла, Baseline и подписи.
+services:
+  changeproof:
+    build:
+      context: .
+      args:
+        CHANGEPROOF_VERSION: "0.1.0"
+    image: changeproof:0.1.0
+    container_name: changeproof
+    restart: unless-stopped
+    ports:
+      # Панель без аутентификации: публикуем только на loopback хоста.
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - ./data:/data

@@ -249,3 +249,82 @@ func TestDirectoryReplacedBySymlinkIsInconclusive(t *testing.T) {
 	}
 	t.Fatalf("no result for replaced directory: %+v", results)
 }
+
+func TestCheckSnapshotDetectsChangedSymlinkTarget(t *testing.T) {
+	testDirectory := t.TempDir()
+	targetFirst := filepath.Join(testDirectory, "target-a")
+	targetSecond := filepath.Join(testDirectory, "target-b")
+
+	if err := os.WriteFile(targetFirst, []byte("a"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(targetSecond, []byte("b"), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	linkPath := filepath.Join(testDirectory, "config-link")
+	if err := os.Symlink(targetFirst, linkPath); err != nil {
+		t.Skipf("символические ссылки недоступны: %v", err)
+	}
+
+	baseline := snapshot.Baseline{
+		CreatedAt: time.Now(),
+		RootPath:  testDirectory,
+		Directories: []snapshot.DirectorySnapshot{
+			{DirectoryPath: testDirectory},
+		},
+		Symlinks: []snapshot.SymlinkSnapshot{
+			{LinkPath: linkPath, Target: targetFirst},
+		},
+	}
+
+	if err := os.Remove(linkPath); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(targetSecond, linkPath); err != nil {
+		t.Fatal(err)
+	}
+
+	results := CheckSnapshot(baseline)
+	for _, result := range results {
+		if result.FilePath == linkPath {
+			if result.Status != StatusSymlinkChanged {
+				t.Fatalf("ожидался SYMLINK_CHANGED, получен %s", result.Status)
+			}
+			return
+		}
+	}
+	t.Fatalf("результат для изменённой ссылки не найден: %+v", results)
+}
+
+func TestCheckSnapshotDetectsNewSymlinkAsUnexpected(t *testing.T) {
+	testDirectory := t.TempDir()
+	targetPath := filepath.Join(testDirectory, "target")
+	if err := os.WriteFile(targetPath, []byte("t"), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	baseline := snapshot.Baseline{
+		CreatedAt: time.Now(),
+		RootPath:  testDirectory,
+		Directories: []snapshot.DirectorySnapshot{
+			{DirectoryPath: testDirectory},
+		},
+	}
+
+	linkPath := filepath.Join(testDirectory, "new-link")
+	if err := os.Symlink(targetPath, linkPath); err != nil {
+		t.Skipf("символические ссылки недоступны: %v", err)
+	}
+
+	results := CheckSnapshot(baseline)
+	for _, result := range results {
+		if result.FilePath == linkPath {
+			if result.Status != StatusUnexpectedSymlink {
+				t.Fatalf("ожидался UNEXPECTED_SYMLINK, получен %s", result.Status)
+			}
+			return
+		}
+	}
+	t.Fatalf("новая символическая ссылка не обнаружена: %+v", results)
+}

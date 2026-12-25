@@ -37,21 +37,26 @@ type Baseline struct {
 }
 
 // CalculateHash вычисляет SHA-256 указанного файла.
+//
+// Защита от TOCTOU-гонки: свойства файла сравниваются до и после чтения
+// (размер, время модификации, тип). Если файл изменяется между Lstat,
+// открытием и концом хеширования, возвращается ошибка — в Baseline не
+// попадает «разорванное» состояние.
 func CalculateHash(filePath string) (FileSnapshot, error) {
-	fileInfo, err := os.Lstat(filePath)
+	lstatInfo, err := os.Lstat(filePath)
 	if err != nil {
 		return FileSnapshot{}, fmt.Errorf(
 			"не удалось получить информацию о файле: %w", err,
 		)
 	}
 
-	if fileInfo.Mode()&os.ModeSymlink != 0 {
+	if lstatInfo.Mode()&os.ModeSymlink != 0 {
 		return FileSnapshot{}, fmt.Errorf(
 			"путь является символической ссылкой: %s", filePath,
 		)
 	}
 
-	if !fileInfo.Mode().IsRegular() {
+	if !lstatInfo.Mode().IsRegular() {
 		return FileSnapshot{}, fmt.Errorf(
 			"поддерживаются только обычные файлы: %s", filePath,
 		)
@@ -76,6 +81,11 @@ func CalculateHash(filePath string) (FileSnapshot, error) {
 			"поддерживаются только обычные файлы: %s", filePath,
 		)
 	}
+	if !sameFileState(lstatInfo, openedInfo) {
+		return FileSnapshot{}, fmt.Errorf(
+			"файл изменился между проверкой и открытием: %s", filePath,
+		)
+	}
 
 	hash := sha256.New()
 	size, err := io.Copy(hash, file)
@@ -85,9 +95,34 @@ func CalculateHash(filePath string) (FileSnapshot, error) {
 		)
 	}
 
+	finalInfo, err := file.Stat()
+	if err != nil {
+		return FileSnapshot{}, fmt.Errorf(
+			"не удалось получить информацию о файле после хеширования: %w", err,
+		)
+	}
+	if finalInfo.Size() != size || !sameFileState(openedInfo, finalInfo) {
+		return FileSnapshot{}, fmt.Errorf(
+			"файл изменился во время хеширования, повторите снимок: %s", filePath,
+		)
+	}
+
 	return FileSnapshot{
 		FilePath: filePath,
 		Hash:     hex.EncodeToString(hash.Sum(nil)),
 		Size:     size,
 	}, nil
+}
+
+// sameFileState сравнивает наблюдаемые свойства двух Stat одного файла.
+// Сравнение размера и времени модификации позволяет обнаружить перезапись
+// содержимого во время чтения.
+func sameFileState(first, second os.FileInfo) bool {
+	if !first.Mode().IsRegular() || !second.Mode().IsRegular() {
+		return false
+	}
+	if first.Size() != second.Size() {
+		return false
+	}
+	return first.ModTime().Equal(second.ModTime())
 }

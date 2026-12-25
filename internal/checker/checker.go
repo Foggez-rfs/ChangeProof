@@ -20,6 +20,8 @@ const (
 	StatusInconclusive        CheckStatus = "INCONCLUSIVE"
 	StatusDirectoryMissing    CheckStatus = "DIRECTORY_MISSING"
 	StatusUnexpectedDirectory CheckStatus = "UNEXPECTED_DIRECTORY"
+	StatusUnexpectedSymlink   CheckStatus = "UNEXPECTED_SYMLINK"
+	StatusSymlinkChanged      CheckStatus = "SYMLINK_CHANGED"
 )
 
 type CheckResult struct {
@@ -138,7 +140,7 @@ func CheckSnapshot(baseline snapshot.Baseline) []CheckResult {
 			result.Status = StatusInconclusive
 			result.Message = fmt.Sprintf("Не удалось прочитать символическую ссылку: %v", err)
 		} else if currentTarget != oldSymlink.Target {
-			result.Status = StatusInconclusive
+			result.Status = StatusSymlinkChanged
 			result.Message = "Цель символической ссылки изменена"
 		} else {
 			result.Status = StatusMatched
@@ -189,6 +191,12 @@ func CheckSnapshot(baseline snapshot.Baseline) []CheckResult {
 			cleanPath := filepath.Clean(filePath)
 
 			if knownFiles[cleanPath] {
+				continue
+			}
+
+			if knownDirectories[cleanPath] {
+				// Путь уже помечен в проверке директорий Baseline
+				// (объект перестал быть директорией) — дублировать результат не нужно.
 				continue
 			}
 
@@ -249,13 +257,15 @@ func CheckSnapshot(baseline snapshot.Baseline) []CheckResult {
 			if _, known := knownSymlinks[cleanPath]; known {
 				continue
 			}
-			if knownFiles[cleanPath] {
+			if knownFiles[cleanPath] || knownDirectories[cleanPath] {
+				// Замена известного файла или директории уже отражена
+				// в соответствующих проверках Baseline.
 				continue
 			}
 
 			results = append(results, CheckResult{
 				FilePath: symlink.LinkPath,
-				Status:   StatusInconclusive,
+				Status:   StatusUnexpectedSymlink,
 				Message:  "Обнаружена новая символическая ссылка",
 			})
 		}

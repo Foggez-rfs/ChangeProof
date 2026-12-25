@@ -517,3 +517,211 @@ button {
         display: none;
     }
 }
+
+/* ===== Живая панель ===== */
+
+.live-label {
+    padding: 8px 12px;
+    border: 1px solid #14532d;
+    border-radius: 7px;
+    background: #14532d33;
+    color: #4ade80;
+    font-size: 11px;
+}
+
+.action-button {
+    padding: 9px 14px;
+    border: 1px solid #2563eb;
+    border-radius: 8px;
+    background: #1d4ed8;
+    color: white;
+    font-size: 12px;
+    cursor: pointer;
+    transition: 0.2s;
+}
+
+.action-button:hover {
+    background: #2563eb;
+}
+
+.action-button:disabled {
+    opacity: 0.55;
+    cursor: wait;
+}
+
+.stat-value--small {
+    font-size: 18px;
+}
+
+.check-status {
+    margin-top: 12px;
+}
+
+.status-dot--offline {
+    background: #ef4444;
+    box-shadow: 0 0 10px #ef444455;
+}
+
+.chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 14px;
+}
+
+.chip {
+    padding: 6px 10px;
+    border-radius: 7px;
+    font-size: 11px;
+    border: 1px solid #2b3c58;
+    background: #17243a;
+    color: #cbd5e1;
+}
+
+.chip--ok {
+    border-color: #14532d;
+    background: #14532d33;
+    color: #4ade80;
+}
+
+.chip--alert {
+    border-color: #7f1d1d;
+    background: #7f1d1d33;
+    color: #fca5a5;
+}
+
+.chip--warn {
+    border-color: #854d0e;
+    background: #42200655;
+    color: #fbbf24;
+}
+
+.results-wrap {
+    max-height: 420px;
+    margin-top: 14px;
+    overflow: auto;
+    border: 1px solid #253047;
+    border-radius: 9px;
+}
+
+.results-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+}
+
+.results-table th {
+    position: sticky;
+    top: 0;
+    padding: 10px 12px;
+    background: #17243a;
+    color: #94a3b8;
+    text-align: left;
+    font-weight: 600;
+}
+
+.results-table td {
+    padding: 9px 12px;
+    border-top: 1px solid #1e293b;
+    color: #cbd5e1;
+    vertical-align: top;
+}
+
+.results-path {
+    font-family: "Cascadia Code", "Consolas", monospace;
+    font-size: 11px;
+    color: #93c5fd;
+    word-break: break-all;
+}
+
+.badge {
+    display: inline-block;
+    padding: 3px 8px;
+    border-radius: 6px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.4px;
+    white-space: nowrap;
+}
+
+.badge--ok {
+    background: #14532d55;
+    color: #4ade80;
+}
+
+.badge--alert {
+    background: #7f1d1d55;
+    color: #fca5a5;
+}
+
+.badge--warn {
+    background: #42200666;
+    color: #fbbf24;
+}
+
+/* ===== Наблюдение за папкой ===== */
+
+.watch-controls {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 14px;
+    flex-wrap: wrap;
+}
+
+.text-input {
+    flex: 1;
+    min-width: 260px;
+    padding: 10px 12px;
+    border: 1px solid #2b3c58;
+    border-radius: 8px;
+    background: #0f1a2b;
+    color: #e2e8f0;
+    font-size: 13px;
+}
+
+.text-input:focus {
+    outline: none;
+    border-color: #2563eb;
+}
+
+.action-button--ghost {
+    background: transparent;
+    border-color: #2b3c58;
+    color: #cbd5e1;
+}
+
+.action-button--ghost:hover {
+    background: #1e293b;
+}
+
+.watch-hint {
+    margin: 0 0 14px;
+    color: #64748b;
+    font-size: 11px;
+    line-height: 1.6;
+}
+
+.watch-error {
+    margin-bottom: 14px;
+    padding: 10px 12px;
+    border: 1px solid #7f1d1d;
+    border-radius: 8px;
+    background: #7f1d1d33;
+    color: #fca5a5;
+    font-size: 12px;
+}
+
+.badge--added {
+    background: #14532d55;
+    color: #4ade80;
+}
+
+.badge--changed {
+    background: #42200666;
+    color: #fbbf24;
+}
+
+.badge--removed {
+    background: #7f1d1d55;
+    color: #fca5a5;
+}

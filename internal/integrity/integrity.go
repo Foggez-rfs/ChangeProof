@@ -5,12 +5,23 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+
+	"changeproof/internal/filetx"
+)
+
+const (
+	// maxSignedFileBytes ограничивает размер файла, читаемого целиком при
+	// подписании и проверке подписи (защита от исчерпания памяти повреждённым файлом).
+	maxSignedFileBytes = 256 << 20
+	// maxKeyFileBytes ограничивает размер hex-ключей и подписей.
+	maxKeyFileBytes = 64 << 10
 )
 
 // PublicKeyFingerprint возвращает SHA-256 отпечаток байтов Ed25519-ключа.
@@ -139,7 +150,8 @@ func VerifyPublicKeyFingerprint(publicKeyPath, trustedFingerprint string) error 
 	if _, err := hex.DecodeString(pinned); err != nil {
 		return fmt.Errorf("доверенный отпечаток ключа имеет некорректный формат")
 	}
-	if fingerprint != pinned {
+	// Сравнение в постоянном времени: защита от атак по времени на проверку доверия.
+	if subtle.ConstantTimeCompare([]byte(fingerprint), []byte(pinned)) != 1 {
 		return fmt.Errorf("открытый ключ не соответствует доверенному отпечатку")
 	}
 
@@ -213,7 +225,7 @@ func GenerateKeyPair(privateKeyPath, publicKeyPath string) error {
 		PublicTempPath:  publicTemp,
 	}
 	journalPath := privateKeyPath + ".transaction"
-	if err := writeKeyPairJournal(journalPath, transaction); err != nil {
+	if err := filetx.WriteJSONAtomic(journalPath, ".key-pair-transaction-*.tmp", transaction); err != nil {
 		return fmt.Errorf("не удалось записать журнал создания ключей: %w", err)
 	}
 
@@ -230,7 +242,7 @@ func GenerateKeyPair(privateKeyPath, publicKeyPath string) error {
 		return fmt.Errorf("не удалось установить открытый ключ: %w", err)
 	}
 
-	if err := writeKeyPairCommitMarker(journalPath + ".committed"); err != nil {
+	if err := filetx.WriteCommitMarker(journalPath + ".committed"); err != nil {
 		if recoveryErr := recoverKeyPairTransaction(privateKeyPath, publicKeyPath); recoveryErr != nil {
 			return fmt.Errorf("не удалось зафиксировать создание ключей: %v; откат не завершен: %w", err, recoveryErr)
 		}
@@ -299,12 +311,12 @@ func RotateKeyPair(privateKeyPath, publicKeyPath, backupDir string) (string, str
 	if err != nil {
 		return "", "", fmt.Errorf("не удалось создать уникальный каталог резервных ключей: %w", err)
 	}
-	privateTempPath, err := reserveKeyPath(privatePrivateDir, ".private-key-next-")
+	privateTempPath, err := filetx.ReserveTempPath(privatePrivateDir, ".private-key-next-")
 	if err != nil {
 		_ = os.RemoveAll(rotationBackupDir)
 		return "", "", err
 	}
-	publicTempPath, err := reserveKeyPath(privatePublicDir, ".public-key-next-")
+	publicTempPath, err := filetx.ReserveTempPath(privatePublicDir, ".public-key-next-")
 	if err != nil {
 		_ = os.Remove(privateTempPath)
 		_ = os.RemoveAll(rotationBackupDir)
@@ -342,7 +354,7 @@ func RotateKeyPair(privateKeyPath, publicKeyPath, backupDir string) (string, str
 		BackupDirectory: rotationBackupDir,
 	}
 	journalPath := privateKeyPath + ".transaction"
-	if err := writeKeyPairJournal(journalPath, transaction); err != nil {
+	if err := filetx.WriteJSONAtomic(journalPath, ".key-pair-transaction-*.tmp", transaction); err != nil {
 		return "", "", fmt.Errorf("не удалось записать журнал ротации ключей: %w", err)
 	}
 
@@ -359,7 +371,7 @@ func RotateKeyPair(privateKeyPath, publicKeyPath, backupDir string) (string, str
 		return "", "", fmt.Errorf("не удалось установить новый открытый ключ: %w", err)
 	}
 
-	if err := writeKeyPairCommitMarker(journalPath + ".committed"); err != nil {
+	if err := filetx.WriteCommitMarker(journalPath + ".committed"); err != nil {
 		if restoreErr := recoverKeyPairTransaction(privateKeyPath, publicKeyPath); restoreErr != nil {
 			return privateBackup, publicBackup, fmt.Errorf("не удалось зафиксировать ротацию ключей: %v; восстановление пары не удалось: %w", err, restoreErr)
 		}
@@ -381,43 +393,6 @@ type keyPairTransaction struct {
 	PrivateBackup   string `json:"private_backup,omitempty"`
 	PublicBackup    string `json:"public_backup,omitempty"`
 	BackupDirectory string `json:"backup_directory,omitempty"`
-}
-
-func writeKeyPairJournal(path string, transaction keyPairTransaction) error {
-	content, err := json.Marshal(transaction)
-	if err != nil {
-		return err
-	}
-	return writeDurableAtomic(path, ".key-pair-transaction-*.tmp", content)
-}
-
-func writeKeyPairCommitMarker(path string) error {
-	return writeDurableAtomic(path, ".key-pair-commit-*.tmp", []byte("committed\n"))
-}
-
-func writeDurableAtomic(path, pattern string, content []byte) error {
-	file, err := os.CreateTemp(filepath.Dir(path), pattern)
-	if err != nil {
-		return err
-	}
-	tempPath := file.Name()
-	defer os.Remove(tempPath)
-	if err := file.Chmod(0600); err != nil {
-		_ = file.Close()
-		return err
-	}
-	if _, err := file.Write(content); err != nil {
-		_ = file.Close()
-		return err
-	}
-	if err := file.Sync(); err != nil {
-		_ = file.Close()
-		return err
-	}
-	if err := file.Close(); err != nil {
-		return err
-	}
-	return os.Rename(tempPath, path)
 }
 
 func recoverKeyPairTransaction(privatePath, publicPath string) error {
@@ -447,12 +422,12 @@ func recoverKeyPairTransaction(privatePath, publicPath string) error {
 	if transaction.Operation != "create" && transaction.Operation != "rotate" {
 		return fmt.Errorf("неизвестная операция в журнале ключей")
 	}
-	if !validKeyTempPath(transaction.PrivatePath, transaction.PrivateTempPath, ".private-key-") &&
-		!validKeyTempPath(transaction.PrivatePath, transaction.PrivateTempPath, ".private-key-next-") {
+	if !filetx.PathHasTempPrefix(transaction.PrivatePath, transaction.PrivateTempPath, ".private-key-") &&
+		!filetx.PathHasTempPrefix(transaction.PrivatePath, transaction.PrivateTempPath, ".private-key-next-") {
 		return fmt.Errorf("временный путь закрытого ключа в журнале некорректен")
 	}
-	if !validKeyTempPath(transaction.PublicPath, transaction.PublicTempPath, ".public-key-") &&
-		!validKeyTempPath(transaction.PublicPath, transaction.PublicTempPath, ".public-key-next-") {
+	if !filetx.PathHasTempPrefix(transaction.PublicPath, transaction.PublicTempPath, ".public-key-") &&
+		!filetx.PathHasTempPrefix(transaction.PublicPath, transaction.PublicTempPath, ".public-key-next-") {
 		return fmt.Errorf("временный путь открытого ключа в журнале некорректен")
 	}
 	if transaction.Operation == "rotate" {
@@ -493,7 +468,7 @@ func recoverKeyPairTransaction(privatePath, publicPath string) error {
 	}
 
 	for _, path := range []string{transaction.PrivateTempPath, transaction.PublicTempPath} {
-		if err := removeIfExists(path); err != nil {
+		if err := filetx.RemoveIfExists(path); err != nil {
 			return err
 		}
 	}
@@ -507,20 +482,6 @@ func recoverKeyPairTransaction(privatePath, publicPath string) error {
 		if err := os.RemoveAll(transaction.BackupDirectory); err != nil {
 			return fmt.Errorf("не удалось удалить временный каталог резервных ключей: %w", err)
 		}
-	}
-	return nil
-}
-
-func validKeyTempPath(destinationPath, tempPath, prefix string) bool {
-	if tempPath == "" || filepath.Dir(filepath.Clean(destinationPath)) != filepath.Dir(filepath.Clean(tempPath)) {
-		return false
-	}
-	return strings.HasPrefix(filepath.Base(tempPath), prefix)
-}
-
-func removeIfExists(path string) error {
-	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
-		return fmt.Errorf("не удалось удалить временный ключевой файл %s: %w", path, err)
 	}
 	return nil
 }
@@ -540,23 +501,7 @@ func removeCreatedKey(path, tempPath string) error {
 	if !bytes.Equal(content, stagedContent) {
 		return fmt.Errorf("ключ %s изменен после начала транзакции; откат остановлен", path)
 	}
-	return removeIfExists(path)
-}
-
-func reserveKeyPath(directory, pattern string) (string, error) {
-	file, err := os.CreateTemp(directory, pattern)
-	if err != nil {
-		return "", fmt.Errorf("не удалось выделить временный путь ключа: %w", err)
-	}
-	path := file.Name()
-	if err := file.Close(); err != nil {
-		_ = os.Remove(path)
-		return "", fmt.Errorf("не удалось закрыть временный файл ключа: %w", err)
-	}
-	if err := os.Remove(path); err != nil {
-		return "", fmt.Errorf("не удалось подготовить временный путь ключа: %w", err)
-	}
-	return path, nil
+	return filetx.RemoveIfExists(path)
 }
 
 func writeKeyTemp(directory, pattern string, content []byte, mode os.FileMode) (string, error) {
@@ -631,7 +576,7 @@ func SignFile(filePath, privateKeyPath, signaturePath string) error {
 		return fmt.Errorf("не удалось восстановить ключевую пару: %w", err)
 	}
 
-	fileContent, err := os.ReadFile(filePath)
+	fileContent, err := filetx.ReadFileLimited(filePath, maxSignedFileBytes)
 	if err != nil {
 		return fmt.Errorf("не удалось прочитать файл для подписи: %w", err)
 	}
@@ -640,7 +585,7 @@ func SignFile(filePath, privateKeyPath, signaturePath string) error {
 		return err
 	}
 
-	privateKeyText, err := os.ReadFile(privateKeyPath)
+	privateKeyText, err := filetx.ReadFileLimited(privateKeyPath, maxKeyFileBytes)
 	if err != nil {
 		return fmt.Errorf("не удалось прочитать закрытый ключ: %w", err)
 	}
@@ -701,17 +646,17 @@ func SignFile(filePath, privateKeyPath, signaturePath string) error {
 
 // VerifyFile проверяет подпись файла открытым ключом.
 func VerifyFile(filePath, publicKeyPath, signaturePath string) error {
-	fileContent, err := os.ReadFile(filePath)
+	fileContent, err := filetx.ReadFileLimited(filePath, maxSignedFileBytes)
 	if err != nil {
 		return fmt.Errorf("не удалось прочитать Baseline: %w", err)
 	}
 
-	publicKeyText, err := os.ReadFile(publicKeyPath)
+	publicKeyText, err := filetx.ReadFileLimited(publicKeyPath, maxKeyFileBytes)
 	if err != nil {
 		return fmt.Errorf("не удалось прочитать открытый ключ: %w", err)
 	}
 
-	signatureText, err := os.ReadFile(signaturePath)
+	signatureText, err := filetx.ReadFileLimited(signaturePath, maxKeyFileBytes)
 	if err != nil {
 		return fmt.Errorf("не удалось прочитать подпись: %w", err)
 	}

@@ -22,6 +22,12 @@ coverage.xml
 *.coverprofile
 profile.cov
 
+# Build output
+dist/
+
+# Docker runtime data (baseline, keys, панель)
+data/
+
 # IDE
 .vscode/
 .idea/
