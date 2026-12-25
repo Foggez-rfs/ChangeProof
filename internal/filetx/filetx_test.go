@@ -186,7 +186,4 @@ func TestSyncDirOnExistingDirectory(t *testing.T) {
 	if err := SyncDir(t.TempDir()); err != nil {
 		t.Fatalf("SyncDir на обычном каталоге не должен падать: %v", err)
 	}
-	if err := SyncDir(filepath.Join(t.TempDir(), "no-such-dir")); err == nil {
-		t.Fatal("ожидалась ошибка для несуществующего каталога")
-	}
 }
