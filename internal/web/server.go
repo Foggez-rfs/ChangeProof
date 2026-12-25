@@ -1,3 +1,13 @@
+// Package web реализует живую локальную веб-панель ChangeProof.
+//
+// Панель читает данные о контролируемой области (Baseline, результаты проверки)
+// и работает только на чтение: она не создаёт и не изменяет артефакты.
+//
+// Файлы пакета:
+//   - server.go — HTTP-маршруты, валидация адреса, старт/остановка сервера (этот файл);
+//   - state.go  — общее состояние панели и обработчики /api/status, /api/check*;
+//   - check.go  — логика проверки подписи и состояния для панели;
+//   - watch.go  — наблюдение за произвольной папкой и обработчики /api/watch*.
 package web
 
 import (
@@ -11,19 +21,66 @@ import (
 	"strings"
 	"time"
 
+	"changeproof/internal/version"
 	webassets "changeproof/web"
 )
 
 const (
 	readHeaderTimeout = 5 * time.Second
 	readTimeout       = 10 * time.Second
-	writeTimeout      = 10 * time.Second
+	writeTimeout      = 15 * time.Second
 	idleTimeout       = 60 * time.Second
 	shutdownTimeout   = 10 * time.Second
 )
 
+// Options описывает конфигурацию веб-панели.
+type Options struct {
+	Address          string
+	AllowNonLoopback bool
+	BaselinePath     string
+	SignaturePath    string
+	PublicKeyPath    string
+	PinPath          string
+	CheckInterval    time.Duration // 0 — автопроверка отключена
+}
+
+type dashboardData struct {
+	Version string
+}
+
 // NewHandler создает HTTP-маршруты веб-панели.
-func NewHandler() (http.Handler, error) {
+func NewHandler(options Options) (http.Handler, error) {
+	server, err := newWebServer(options)
+	if err != nil {
+		return nil, err
+	}
+	return server.handler, nil
+}
+
+type webServer struct {
+	state   *serverState
+	handler http.Handler
+}
+
+// securityHeaders навешивает базовые защитные заголовки на все ответы.
+// Панель раздаёт только свои статику и JSON, поэтому строгий CSP безопасен.
+func securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		header := w.Header()
+		header.Set("X-Content-Type-Options", "nosniff")
+		header.Set("X-Frame-Options", "DENY")
+		header.Set("Referrer-Policy", "no-referrer")
+		header.Set("Content-Security-Policy",
+			"default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'")
+		next.ServeHTTP(w, r)
+	})
+}
+
+// newWebServer собирает mux. Добавление нового API-эндпоинта:
+// 1) обработчик — в state.go; 2) маршрут — сюда.
+func newWebServer(options Options) (*webServer, error) {
+	state := newServerState(options)
+
 	pageTemplate, err := template.ParseFS(
 		webassets.Files,
 		"templates/dashboard.html",
@@ -50,40 +107,59 @@ func NewHandler() (http.Handler, error) {
 			http.NotFound(w, r)
 			return
 		}
-		if r.Method != http.MethodGet && r.Method != http.MethodHead {
-			w.Header().Set("Allow", "GET, HEAD")
-			http.Error(w, "Метод не поддерживается", http.StatusMethodNotAllowed)
+		if !methodAllowed(w, r, http.MethodGet, http.MethodHead) {
 			return
 		}
 
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 
-		if err := pageTemplate.ExecuteTemplate(w, "dashboard.html", nil); err != nil {
+		if err := pageTemplate.ExecuteTemplate(w, "dashboard.html", dashboardData{
+			Version: version.Version,
+		}); err != nil {
 			http.Error(w, "Не удалось открыть страницу", http.StatusInternalServerError)
 		}
 	})
 
-	return mux, nil
+	mux.Handle("/api/status", methodHandler(http.HandlerFunc(state.handleStatus), http.MethodGet))
+	mux.Handle("/api/check", methodHandler(http.HandlerFunc(state.handleCheckStart), http.MethodPost))
+	mux.Handle("/api/check/results", methodHandler(http.HandlerFunc(state.handleCheckResults), http.MethodGet))
+
+	// Наблюдение за папкой — см. watch.go.
+	mux.Handle("/api/watch", methodHandler(http.HandlerFunc(state.handleWatch), http.MethodGet, http.MethodPost))
+	mux.Handle("/api/watch/scan", methodHandler(http.HandlerFunc(state.handleWatchScan), http.MethodPost))
+	mux.Handle("/api/watch/stop", methodHandler(http.HandlerFunc(state.handleWatchStop), http.MethodPost))
+
+	return &webServer{state: state, handler: securityHeaders(mux)}, nil
+}
+
+func methodAllowed(w http.ResponseWriter, r *http.Request, allowedMethods ...string) bool {
+	for _, method := range allowedMethods {
+		if r.Method == method {
+			return true
+		}
+	}
+
+	w.Header().Set("Allow", strings.Join(allowedMethods, ", "))
+	http.Error(w, "Метод не поддерживается", http.StatusMethodNotAllowed)
+	return false
 }
 
 func methodHandler(next http.Handler, allowedMethods ...string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		for _, method := range allowedMethods {
-			if r.Method == method {
-				next.ServeHTTP(w, r)
-				return
-			}
+		if methodAllowed(w, r, allowedMethods...) {
+			next.ServeHTTP(w, r)
 		}
-
-		w.Header().Set("Allow", strings.Join(allowedMethods, ", "))
-		http.Error(w, "Метод не поддерживается", http.StatusMethodNotAllowed)
 	})
 }
 
-func validateLoopbackAddress(address string) error {
+func validateAddress(address string, allowNonLoopback bool) error {
 	host, _, err := net.SplitHostPort(address)
 	if err != nil {
 		return fmt.Errorf("некорректный адрес веб-сервера: %w", err)
+	}
+
+	if allowNonLoopback {
+		return nil
 	}
 
 	host = strings.Trim(host, "[]")
@@ -92,30 +168,55 @@ func validateLoopbackAddress(address string) error {
 		return nil
 	}
 
-	return fmt.Errorf("веб-сервер разрешено запускать только на loopback-адресе")
+	return fmt.Errorf("веб-сервер разрешено запускать только на loopback-адресе; для внешнего доступа используйте флаг --allow-non-loopback")
 }
 
-func Start(address string) error {
-	if err := validateLoopbackAddress(address); err != nil {
+// displayURL превращает адрес привязки в ссылку, по которой панель реально
+// откроется: при привязке к 0.0.0.0/:: браузеру нужен 127.0.0.1.
+func displayURL(address string) string {
+	host, port, err := net.SplitHostPort(address)
+	if err != nil {
+		return "http://" + address
+	}
+
+	switch strings.ToLower(strings.Trim(host, "[]")) {
+	case "", "0.0.0.0", "::":
+		return "http://127.0.0.1:" + port
+	}
+	return "http://" + address
+}
+
+// Start запускает локальную веб-панель и блокируется до остановки (Ctrl+C).
+func Start(options Options) error {
+	if options.Address == "" {
+		return fmt.Errorf("не указан адрес веб-сервера")
+	}
+	if err := validateAddress(options.Address, options.AllowNonLoopback); err != nil {
 		return err
 	}
 
-	handler, err := NewHandler()
+	server, err := newWebServer(options)
 	if err != nil {
 		return err
 	}
 
-	listener, err := net.Listen("tcp", address)
+	checkInterval := options.CheckInterval // 0 — автопроверка отключена
+
+	listener, err := net.Listen("tcp", options.Address)
 	if err != nil {
 		return fmt.Errorf("не удалось открыть веб-сервер: %w", err)
 	}
 
 	fmt.Println("ChangeProof запущен.")
-	fmt.Println("Веб-интерфейс: http://" + address)
+	fmt.Println("Веб-интерфейс: " + displayURL(options.Address))
+	fmt.Println("Версия: " + version.Version)
+	if options.AllowNonLoopback {
+		fmt.Println("ПРЕДУПРЕЖДЕНИЕ: панель доступна по сети; аутентификации нет — используйте только в доверенном окружении.")
+	}
 	fmt.Println("Для остановки нажмите Ctrl+C.")
 
-	server := &http.Server{
-		Handler:           handler,
+	httpServer := &http.Server{
+		Handler:           server.handler,
 		ReadHeaderTimeout: readHeaderTimeout,
 		ReadTimeout:       readTimeout,
 		WriteTimeout:      writeTimeout,
@@ -128,8 +229,27 @@ func Start(address string) error {
 
 	serveError := make(chan error, 1)
 	go func() {
-		serveError <- server.Serve(listener)
+		serveError <- httpServer.Serve(listener)
 	}()
+
+	if checkInterval > 0 {
+		go func() {
+			server.state.runCheck()
+			// Наблюдение за папкой (если включено) обновляется тем же таймером.
+			server.state.startWatchScan()
+			ticker := time.NewTicker(checkInterval)
+			defer ticker.Stop()
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-ticker.C:
+					server.state.runCheck()
+					server.state.startWatchScan()
+				}
+			}
+		}()
+	}
 
 	select {
 	case err := <-serveError:
@@ -141,8 +261,8 @@ func Start(address string) error {
 		shutdownContext, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 		defer cancel()
 
-		if err := server.Shutdown(shutdownContext); err != nil {
-			_ = server.Close()
+		if err := httpServer.Shutdown(shutdownContext); err != nil {
+			_ = httpServer.Close()
 			return fmt.Errorf("ошибка graceful shutdown: %w", err)
 		}
 

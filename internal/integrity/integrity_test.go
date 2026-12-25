@@ -7,6 +7,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"changeproof/internal/filetx"
 )
 
 func TestSignatureDetectsFileChanges(t *testing.T) {
@@ -228,11 +230,11 @@ func TestRecoverIncompleteKeyRotationRestoresPair(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	privateTemp, err := reserveKeyPath(testDirectory, ".private-key-next-")
+	privateTemp, err := filetx.ReserveTempPath(testDirectory, ".private-key-next-")
 	if err != nil {
 		t.Fatal(err)
 	}
-	publicTemp, err := reserveKeyPath(testDirectory, ".public-key-next-")
+	publicTemp, err := filetx.ReserveTempPath(testDirectory, ".public-key-next-")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -253,7 +255,7 @@ func TestRecoverIncompleteKeyRotationRestoresPair(t *testing.T) {
 		PublicBackup:    publicBackup,
 		BackupDirectory: backupDir,
 	}
-	if err := writeKeyPairJournal(privatePath+".transaction", transaction); err != nil {
+	if err := filetx.WriteJSONAtomic(privatePath+".transaction", ".key-pair-transaction-*.tmp", transaction); err != nil {
 		t.Fatal(err)
 	}
 	if err := recoverKeyPairTransaction(privatePath, publicPath); err != nil {
@@ -291,5 +293,124 @@ func TestRotateKeyPairRejectsMismatchedPublicKey(t *testing.T) {
 
 	if _, _, err := RotateKeyPair(privatePath, otherPublicPath, filepath.Join(testDirectory, "backups")); err == nil {
 		t.Fatal("expected mismatched key pair rejection")
+	}
+}
+
+func TestGenerateKeyPairRejectsExistingKeys(t *testing.T) {
+	testDirectory := t.TempDir()
+	privateKeyPath := filepath.Join(testDirectory, "private.key")
+	publicKeyPath := filepath.Join(testDirectory, "public.key")
+
+	if err := GenerateKeyPair(privateKeyPath, publicKeyPath); err != nil {
+		t.Fatalf("первое создание пары не удалось: %v", err)
+	}
+	if err := GenerateKeyPair(privateKeyPath, publicKeyPath); err == nil {
+		t.Fatal("ожидался отказ повторного создания существующей пары")
+	}
+
+	privateContent, err := os.ReadFile(privateKeyPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(privateContent) == 0 {
+		t.Fatal("существующий ключ был перезаписан")
+	}
+}
+
+func TestSignFileFailsWithoutPrivateKey(t *testing.T) {
+	testDirectory := t.TempDir()
+	filePath := filepath.Join(testDirectory, "baseline.json")
+	if err := os.WriteFile(filePath, []byte("baseline"), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := SignFile(filePath, filepath.Join(testDirectory, "missing.key"), filepath.Join(testDirectory, "baseline.sig")); err == nil {
+		t.Fatal("ожидалась ошибка подписания без закрытого ключа")
+	}
+
+	if _, err := os.Stat(filepath.Join(testDirectory, "baseline.sig")); !os.IsNotExist(err) {
+		t.Fatalf("подпись не должна была быть создана: %v", err)
+	}
+}
+
+func TestVerifyFileRejectsForeignSignature(t *testing.T) {
+	testDirectory := t.TempDir()
+
+	privateFirst := filepath.Join(testDirectory, "first-private.key")
+	publicFirst := filepath.Join(testDirectory, "first-public.key")
+	privateSecond := filepath.Join(testDirectory, "second-private.key")
+	publicSecond := filepath.Join(testDirectory, "second-public.key")
+	filePath := filepath.Join(testDirectory, "baseline.json")
+	signaturePath := filepath.Join(testDirectory, "baseline.sig")
+
+	if err := GenerateKeyPair(privateFirst, publicFirst); err != nil {
+		t.Fatal(err)
+	}
+	if err := GenerateKeyPair(privateSecond, publicSecond); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filePath, []byte("baseline"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := SignFile(filePath, privateFirst, signaturePath); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := VerifyFile(filePath, publicFirst, signaturePath); err != nil {
+		t.Fatalf("родная подпись не прошла проверку: %v", err)
+	}
+	if err := VerifyFile(filePath, publicSecond, signaturePath); err == nil {
+		t.Fatal("подпись другого ключа прошла проверку")
+	}
+}
+
+func TestRecoverCreateStopsOnKeyMismatch(t *testing.T) {
+	testDirectory := t.TempDir()
+	privatePath := filepath.Join(testDirectory, "private.key")
+	publicPath := filepath.Join(testDirectory, "public.key")
+	if err := GenerateKeyPair(privatePath, publicPath); err != nil {
+		t.Fatal(err)
+	}
+	keyContent, err := os.ReadFile(privatePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	privateTemp, err := filetx.ReserveTempPath(testDirectory, ".private-key-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	publicTemp, err := filetx.ReserveTempPath(testDirectory, ".public-key-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(privateTemp, []byte("tampered"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(publicTemp, []byte("staged-public"), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	transaction := keyPairTransaction{
+		Operation:       "create",
+		PrivatePath:     filepath.Clean(privatePath),
+		PublicPath:      filepath.Clean(publicPath),
+		PrivateTempPath: privateTemp,
+		PublicTempPath:  publicTemp,
+	}
+	if err := filetx.WriteJSONAtomic(privatePath+".transaction", ".key-pair-transaction-*.tmp", transaction); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := recoverKeyPairTransaction(privatePath, publicPath); err == nil {
+		t.Fatal("ожидалась остановка отката при изменении ключа")
+	}
+
+	currentContent, err := os.ReadFile(privatePath)
+	if err != nil {
+		t.Fatalf("ключ исчез после остановки отката: %v", err)
+	}
+	if !bytes.Equal(keyContent, currentContent) {
+		t.Fatal("ключ был изменён остановленным откатом")
 	}
 }
