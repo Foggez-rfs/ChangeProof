@@ -58,3 +58,6 @@ keys/
 
 # Local snapshots
 testdata/snapshots/
+
+# Локальные иллюстрации (не часть проекта)
+/panel-preview.png
