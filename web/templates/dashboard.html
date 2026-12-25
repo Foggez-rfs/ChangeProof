@@ -1,11 +1,10 @@
-
 <!DOCTYPE html>
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#111827">
-    <title>ChangeProof — Панель управления</title>
+    <title>ChangeProof — Живая панель</title>
     <link rel="stylesheet" href="/static/css/style.css">
 </head>
 <body>
@@ -36,6 +35,9 @@
                 <button class="nav-item" data-page="verification">
                     <span class="nav-icon">✓</span> Проверка изменений
                 </button>
+                <button class="nav-item" data-page="watch">
+                    <span class="nav-icon">◉</span> Наблюдение
+                </button>
             </nav>
 
             <div class="nav-caption">СИСТЕМА</div>
@@ -50,10 +52,10 @@
 
             <div class="sidebar-bottom">
                 <div class="connection-indicator">
-                    <span class="status-dot"></span>
-                    Локальная система
+                    <span class="status-dot" id="connection-dot"></span>
+                    <span id="connection-label">Подключение…</span>
                 </div>
-                <div class="version">ChangeProof · Версия 0.1.0</div>
+                <div class="version">ChangeProof · Версия {{.Version}}</div>
             </div>
         </aside>
 
@@ -61,13 +63,13 @@
             <header class="topbar">
                 <div>
                     <div class="breadcrumb">ChangeProof / <span id="current-section">Главная панель</span></div>
-                    <div class="topbar-subtitle">Рабочее пространство администратора</div>
+                    <div class="topbar-subtitle">Живое рабочее пространство администратора</div>
                 </div>
                 <div class="user-profile">
                     <div class="avatar">А</div>
                     <div>
                         <strong>Администратор</strong>
-                        <span>Локальный пользователь</span>
+                        <span id="row-hostname-top">Локальный пользователь</span>
                     </div>
                 </div>
             </header>
@@ -77,31 +79,31 @@
                     <div class="page-heading">
                         <div>
                             <h2>Главная панель</h2>
-                            <p>Общая информация о состоянии ChangeProof.</p>
+                            <p>Данные о контролируемой области обновляются автоматически.</p>
                         </div>
-                        <span class="demo-label">Демонстрационный режим</span>
+                        <span class="live-label" id="live-label">● Живые данные</span>
                     </div>
 
                     <div class="stats-grid">
                         <article class="stat-card">
-                            <div class="stat-label">Серверы</div>
-                            <div class="stat-value">0</div>
-                            <div class="stat-description">Подключённых серверов</div>
+                            <div class="stat-label">Файлы в Baseline</div>
+                            <div class="stat-value" id="stat-files">—</div>
+                            <div class="stat-description">Контролируемых файлов</div>
                         </article>
                         <article class="stat-card">
-                            <div class="stat-label">Запросы на изменения</div>
-                            <div class="stat-value">0</div>
-                            <div class="stat-description">Всего зарегистрировано</div>
+                            <div class="stat-label">Директории</div>
+                            <div class="stat-value" id="stat-directories">—</div>
+                            <div class="stat-description">Контролируемых директорий</div>
                         </article>
                         <article class="stat-card">
-                            <div class="stat-label">Рабочие сессии</div>
-                            <div class="stat-value">0</div>
-                            <div class="stat-description">Активных сессий</div>
+                            <div class="stat-label">Симв. ссылки</div>
+                            <div class="stat-value" id="stat-symlinks">—</div>
+                            <div class="stat-description">Контролируемых ссылок</div>
                         </article>
                         <article class="stat-card">
-                            <div class="stat-label">Проверки</div>
-                            <div class="stat-value">0</div>
-                            <div class="stat-description">Выполненных проверок</div>
+                            <div class="stat-label">Последняя проверка</div>
+                            <div class="stat-value stat-value--small" id="stat-last-check">—</div>
+                            <div class="stat-description" id="stat-last-note">Проверка ещё не выполнялась</div>
                         </article>
                     </div>
 
@@ -109,14 +111,38 @@
                         <article class="panel">
                             <div class="panel-heading">
                                 <div>
-                                    <h3>Последние изменения</h3>
-                                    <p>Недавно зарегистрированные операции</p>
+                                    <h3>Последняя проверка</h3>
+                                    <p>Подпись и состояние контролируемой области</p>
+                                </div>
+                                <button class="action-button" id="run-check">Проверить сейчас</button>
+                            </div>
+                            <div class="check-status">
+                                <div class="system-row">
+                                    <span>Состояние</span>
+                                    <span class="state" id="check-state">Ожидание</span>
+                                </div>
+                                <div class="system-row">
+                                    <span>Подпись Baseline</span>
+                                    <span class="state" id="check-signature">Не проверена</span>
                                 </div>
                             </div>
-                            <div class="empty-state">
-                                <div class="empty-icon">◷</div>
-                                <strong>Пока нет изменений</strong>
-                                <span>Здесь появятся зарегистрированные запросы.</span>
+                            <div class="chips" id="check-chips"></div>
+                            <div class="empty-state" id="results-empty">
+                                <div class="empty-icon">✓</div>
+                                <strong>Проверка не выполнялась</strong>
+                                <span>Нажмите «Проверить сейчас» или дождитесь автопроверки.</span>
+                            </div>
+                            <div class="results-wrap" id="results-wrap" hidden>
+                                <table class="results-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Объект</th>
+                                            <th>Статус</th>
+                                            <th>Сообщение</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="results-body"></tbody>
+                                </table>
                             </div>
                         </article>
 
@@ -124,25 +150,45 @@
                             <div class="panel-heading">
                                 <div>
                                     <h3>Состояние системы</h3>
-                                    <p>Основные компоненты</p>
+                                    <p>Ядро ChangeProof и Baseline</p>
                                 </div>
                             </div>
                             <div class="system-list">
                                 <div class="system-row">
-                                    <span>Веб-интерфейс</span>
-                                    <span class="state state-online">Работает</span>
+                                    <span>Хост</span>
+                                    <span class="state state-online" id="row-hostname">—</span>
                                 </div>
                                 <div class="system-row">
-                                    <span>Ядро ChangeProof</span>
-                                    <span class="state state-pending">Не подключено</span>
+                                    <span>Операционная система</span>
+                                    <span class="state" id="row-os">—</span>
                                 </div>
                                 <div class="system-row">
-                                    <span>База данных</span>
-                                    <span class="state state-pending">Не подключена</span>
+                                    <span>Версия ОС</span>
+                                    <span class="state" id="row-osversion">—</span>
                                 </div>
                                 <div class="system-row">
-                                    <span>Агенты</span>
-                                    <span class="state state-pending">Не настроены</span>
+                                    <span>Архитектура</span>
+                                    <span class="state" id="row-arch">—</span>
+                                </div>
+                                <div class="system-row">
+                                    <span>Версия ChangeProof</span>
+                                    <span class="state" id="row-version">—</span>
+                                </div>
+                                <div class="system-row">
+                                    <span>Время работы панели</span>
+                                    <span class="state" id="row-uptime">—</span>
+                                </div>
+                                <div class="system-row">
+                                    <span>Корневая директория Baseline</span>
+                                    <span class="state" id="baseline-root">—</span>
+                                </div>
+                                <div class="system-row">
+                                    <span>Baseline создан</span>
+                                    <span class="state" id="baseline-created">—</span>
+                                </div>
+                                <div class="system-row">
+                                    <span>Общий размер файлов</span>
+                                    <span class="state" id="baseline-size">—</span>
                                 </div>
                             </div>
                         </article>
@@ -231,11 +277,107 @@
                             <h2>Проверка изменений</h2>
                             <p>Сопоставление ожидаемого и фактического состояния.</p>
                         </div>
+                        <button class="action-button" id="run-check-page">Проверить сейчас</button>
                     </div>
-                    <article class="panel empty-state">
-                        <div class="empty-icon">✓</div>
-                        <strong>Результатов пока нет</strong>
-                        <span>Здесь будут отображаться результаты проверок.</span>
+                    <article class="panel">
+                        <div class="check-status">
+                            <div class="system-row">
+                                <span>Состояние</span>
+                                <span class="state" id="check-state-page">Ожидание</span>
+                            </div>
+                            <div class="system-row">
+                                <span>Подпись Baseline</span>
+                                <span class="state" id="check-signature-page">Не проверена</span>
+                            </div>
+                        </div>
+                        <div class="chips" id="check-chips-page"></div>
+                        <div class="empty-state" id="results-empty-page">
+                            <div class="empty-icon">✓</div>
+                            <strong>Проверка не выполнялась</strong>
+                            <span>Нажмите «Проверить сейчас» или дождитесь автопроверки.</span>
+                        </div>
+                        <div class="results-wrap" id="results-wrap-page" hidden>
+                            <table class="results-table">
+                                <thead>
+                                    <tr>
+                                        <th>Объект</th>
+                                        <th>Статус</th>
+                                        <th>Сообщение</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="results-body-page"></tbody>
+                            </table>
+                        </div>
+                    </article>
+                </section>
+
+                <section class="page-section" id="page-watch">
+                    <div class="page-heading">
+                        <div>
+                            <h2>Наблюдение за папкой</h2>
+                            <p>Что происходит в выбранной папке прямо сейчас: новые, изменённые и удалённые файлы.</p>
+                        </div>
+                    </div>
+
+                    <article class="panel">
+                        <div class="watch-controls">
+                            <input type="text" id="watch-path" class="text-input"
+                                   placeholder="/абсолютный/путь/к/папке — например, путь к папке, за которой хотите следить"
+                                   spellcheck="false" autocomplete="off">
+                            <button class="action-button" id="watch-start">Начать наблюдение</button>
+                            <button class="action-button action-button--ghost" id="watch-scan" disabled>Сканировать сейчас</button>
+                            <button class="action-button action-button--ghost" id="watch-stop" disabled>Остановить</button>
+                        </div>
+                        <p class="watch-hint">
+                            Путь задаётся для сервера: панель видит файловую систему того процесса, который её запустил.
+                            Наблюдение только читает папку и не требует ключей или Baseline.
+                        </p>
+                        <div class="watch-error" id="watch-error" hidden></div>
+
+                        <div class="empty-state" id="watch-empty">
+                            <div class="empty-icon">◉</div>
+                            <strong>Наблюдение не запущено</strong>
+                            <span>Укажите путь к папке и нажмите «Начать наблюдение».</span>
+                        </div>
+
+                        <div id="watch-status" hidden>
+                            <div class="system-list">
+                                <div class="system-row">
+                                    <span>Папка</span>
+                                    <span class="state state-online" id="watch-current-path">—</span>
+                                </div>
+                                <div class="system-row">
+                                    <span>Последний скан</span>
+                                    <span class="state" id="watch-last-scan">—</span>
+                                </div>
+                                <div class="system-row">
+                                    <span>Файлов под наблюдением</span>
+                                    <span class="state" id="watch-total-files">—</span>
+                                </div>
+                                <div class="system-row">
+                                    <span>Общий размер</span>
+                                    <span class="state" id="watch-total-size">—</span>
+                                </div>
+                                <div class="system-row">
+                                    <span>Ошибки чтения</span>
+                                    <span class="state" id="watch-errors">0</span>
+                                </div>
+                            </div>
+                            <div class="chips" id="watch-chips"></div>
+                        </div>
+
+                        <div class="results-wrap" id="watch-diff-wrap" hidden>
+                            <table class="results-table">
+                                <thead>
+                                    <tr>
+                                        <th>Файл</th>
+                                        <th>Что случилось</th>
+                                        <th>Размер</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="watch-diff-body"></tbody>
+                            </table>
+                        </div>
                     </article>
                 </section>
 
@@ -267,12 +409,16 @@
                             <strong>ChangeProof</strong>
                         </div>
                         <div class="system-row">
+                            <span>Версия</span>
+                            <strong id="settings-version">—</strong>
+                        </div>
+                        <div class="system-row">
                             <span>Язык интерфейса</span>
                             <strong>Русский</strong>
                         </div>
                         <div class="system-row">
                             <span>Режим работы</span>
-                            <strong>Локальный</strong>
+                            <strong>Локальный, только чтение</strong>
                         </div>
                     </article>
                 </section>

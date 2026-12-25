@@ -22,6 +22,16 @@ coverage.xml
 *.coverprofile
 profile.cov
 
+# Build output
+dist/
+# Локальные сборки и папка демо-сценария scripts/demo.sh / demo.ps1
+/changeproof
+/changeproof.exe
+/demo/
+
+# Docker runtime data (baseline, keys, панель)
+data/
+
 # IDE
 .vscode/
 .idea/
@@ -48,3 +58,6 @@ keys/
 
 # Local snapshots
 testdata/snapshots/
+
+# Локальные иллюстрации (не часть проекта)
+/panel-preview.png

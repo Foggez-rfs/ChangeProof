@@ -18,6 +18,8 @@ type ReportSummary struct {
 	Unexpected          int `json:"unexpected"`
 	UnexpectedDirectory int `json:"unexpected_directory"`
 	DirectoryMissing    int `json:"directory_missing"`
+	UnexpectedSymlink   int `json:"unexpected_symlink"`
+	SymlinkChanged      int `json:"symlink_changed"`
 }
 
 type JSONReport struct {
@@ -26,7 +28,8 @@ type JSONReport struct {
 	Summary   ReportSummary         `json:"summary"`
 }
 
-func summarize(results []checker.CheckResult) ReportSummary {
+// Summarize считает количество результатов по каждому статусу.
+func Summarize(results []checker.CheckResult) ReportSummary {
 	summary := ReportSummary{}
 	for _, result := range results {
 		switch result.Status {
@@ -44,6 +47,10 @@ func summarize(results []checker.CheckResult) ReportSummary {
 			summary.UnexpectedDirectory++
 		case checker.StatusDirectoryMissing:
 			summary.DirectoryMissing++
+		case checker.StatusUnexpectedSymlink:
+			summary.UnexpectedSymlink++
+		case checker.StatusSymlinkChanged:
+			summary.SymlinkChanged++
 		}
 	}
 	return summary
@@ -54,7 +61,7 @@ func WriteJSONReport(output io.Writer, results []checker.CheckResult) error {
 	report := JSONReport{
 		CheckedAt: time.Now().UTC(),
 		Results:   results,
-		Summary:   summarize(results),
+		Summary:   Summarize(results),
 	}
 	if err := json.NewEncoder(output).Encode(report); err != nil {
 		return fmt.Errorf("не удалось создать JSON-отчет: %w", err)
@@ -80,44 +87,23 @@ func PrintReportTo(output io.Writer, results []checker.CheckResult) {
 		return
 	}
 
-	matched := 0
-	changed := 0
-	missing := 0
-	inconclusive := 0
-	unexpected := 0
-	unexpectedDirectory := 0
-	directoryMissing := 0
+	summary := Summarize(results)
 
 	for _, result := range results {
 		fmt.Fprintf(output, "[%s] %s\n", result.Status, result.FilePath)
 		fmt.Fprintf(output, "  Результат: %s\n", result.Message)
-
-		switch result.Status {
-		case checker.StatusMatched:
-			matched++
-		case checker.StatusChanged:
-			changed++
-		case checker.StatusMissing:
-			missing++
-		case checker.StatusInconclusive:
-			inconclusive++
-		case checker.StatusUnexpected:
-			unexpected++
-		case checker.StatusUnexpectedDirectory:
-			unexpectedDirectory++
-		case checker.StatusDirectoryMissing:
-			directoryMissing++
-		}
 	}
 
 	fmt.Fprintln(output)
 	fmt.Fprintln(output, "--------------- ИТОГ ---------------")
-	fmt.Fprintf(output, "Без изменений: %d\n", matched)
-	fmt.Fprintf(output, "Изменено:       %d\n", changed)
-	fmt.Fprintf(output, "Отсутствует:    %d\n", missing)
-	fmt.Fprintf(output, "Неожиданно:     %d\n", unexpected)
-	fmt.Fprintf(output, "Новая директория: %d\n", unexpectedDirectory)
-	fmt.Fprintf(output, "Директория отсутствует: %d\n", directoryMissing)
-	fmt.Fprintf(output, "Не проверено:   %d\n", inconclusive)
+	fmt.Fprintf(output, "Без изменений: %d\n", summary.Matched)
+	fmt.Fprintf(output, "Изменено:       %d\n", summary.Changed)
+	fmt.Fprintf(output, "Отсутствует:    %d\n", summary.Missing)
+	fmt.Fprintf(output, "Неожиданно:     %d\n", summary.Unexpected)
+	fmt.Fprintf(output, "Новая директория: %d\n", summary.UnexpectedDirectory)
+	fmt.Fprintf(output, "Директория отсутствует: %d\n", summary.DirectoryMissing)
+	fmt.Fprintf(output, "Новых symlink: %d\n", summary.UnexpectedSymlink)
+	fmt.Fprintf(output, "Symlink изменён: %d\n", summary.SymlinkChanged)
+	fmt.Fprintf(output, "Не проверено:   %d\n", summary.Inconclusive)
 	fmt.Fprintln(output, "======================================")
 }
