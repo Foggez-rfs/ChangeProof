@@ -104,9 +104,13 @@ func TestVerifyDetectsCorruptJSON(t *testing.T) {
 
 func TestVerifyEmptyAndMissing(t *testing.T) {
 	empty := filepath.Join(t.TempDir(), "journal.jsonl")
-	if _, err := os.Create(empty); err != nil {
+	file, err := os.Create(empty)
+	if err != nil {
 		t.Fatal(err)
 	}
+	// Дескриптор закрываем сразу: открытый файл блокирует удаление
+	// каталога t.TempDir() на Windows.
+	file.Close()
 	entries, err := Verify(empty)
 	if err != nil || len(entries) != 0 {
 		t.Fatalf("пустой журнал — не ошибка: %v %v", entries, err)
