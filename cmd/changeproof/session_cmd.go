@@ -104,6 +104,7 @@ func runSessionStart(args []string, stdout, stderr io.Writer) int {
 	fmt.Fprintf(stdout, "  ОС:      %s\n", workSession.OS)
 	fmt.Fprintf(stdout, "  Каталог: %s\n", store.Directory)
 	fmt.Fprintf(stdout, "Завершить: changeproof session end %s\n", workSession.ID)
+	appendJournalAction(stderr, "session.start", workSession.ID+" на "+workSession.Server)
 	return 0
 }
 
@@ -258,8 +259,10 @@ func runSessionCompare(args []string, stdout, stderr io.Writer) int {
 	}
 
 	if counts[comparison.StatusNotApplied]+counts[comparison.StatusUnexpected]+counts[comparison.StatusInconclusive] > 0 {
+		appendJournalAction(stderr, "session.compare", sessionID+": отклонения "+fmt.Sprintf("%d", counts[comparison.StatusNotApplied]+counts[comparison.StatusUnexpected]+counts[comparison.StatusInconclusive]))
 		return 4
 	}
+	appendJournalAction(stderr, "session.compare", sessionID+": без отклонений")
 	return 0
 }
 
@@ -349,6 +352,7 @@ func runSessionCapture(args []string, stdout, stderr io.Writer) int {
 	} else if phase == session.PhaseAfter {
 		fmt.Fprintln(stdout, "Сравнить: changeproof session compare <ID>")
 	}
+	appendJournalAction(stderr, "session.capture", sessionID+" фаза "+phase+" ("+fmt.Sprintf("%d настроек", len(snapshot.Values))+")")
 	return 0
 }
 
@@ -389,6 +393,7 @@ func runSessionEnd(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	fmt.Fprintf(stdout, "Сеанс %s завершён.\n", sessionID)
+	appendJournalAction(stderr, "session.end", sessionID)
 	return 0
 }
 
