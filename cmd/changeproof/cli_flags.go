@@ -30,6 +30,9 @@ type cliPaths struct {
 	CheckInterval      time.Duration
 	AllowNonLoopback   bool
 	CollectTimeout     time.Duration
+	SessionsDir        string
+	RequestsDir        string
+	JournalPath        string
 }
 
 func defaultPaths() cliPaths {
@@ -41,6 +44,9 @@ func defaultPaths() cliPaths {
 		PublicKeyPath:  defaultPublicKeyPath,
 		BackupDir:      "keys/backups",
 		Address:        "127.0.0.1:8080",
+		SessionsDir:    "sessions",
+		RequestsDir:    "requests",
+		JournalPath:    "journal.jsonl",
 	}
 }
 
@@ -182,6 +188,9 @@ func parseWebArgs(args []string, stderr io.Writer) (cliPaths, error) {
 	flags.StringVar(&paths.PublicKeyPath, "public-key", paths.PublicKeyPath, "Путь к открытому ключу")
 	flags.StringVar(&paths.PinPath, "pin-file", paths.PinPath, "Путь к pin-файлу открытого ключа")
 	flags.DurationVar(&paths.CheckInterval, "check-interval", 60*time.Second, "Интервал автопроверки в панели (0 — отключить)")
+	flags.StringVar(&paths.SessionsDir, "sessions-dir", paths.SessionsDir, "Каталог сеансов для панели")
+	flags.StringVar(&paths.RequestsDir, "requests-dir", paths.RequestsDir, "Каталог заявок для панели")
+	flags.StringVar(&paths.JournalPath, "journal-file", paths.JournalPath, "Файл журнала для панели")
 	flags.BoolVar(&paths.AllowNonLoopback, "allow-non-loopback", false, "Разрешить привязку к адресу вне loopback (например, 0.0.0.0 в Docker)")
 	if err := flags.Parse(args); err != nil {
 		return cliPaths{}, err

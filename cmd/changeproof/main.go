@@ -153,6 +153,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 			PublicKeyPath:    paths.PublicKeyPath,
 			PinPath:          paths.PinPath,
 			CheckInterval:    paths.CheckInterval,
+			SessionsDir:      paths.SessionsDir,
+			RequestsDir:      paths.RequestsDir,
+			JournalPath:      paths.JournalPath,
 		})
 		if err != nil {
 			fmt.Fprintf(stderr, "Ошибка запуска веб-интерфейса: %v\n", err)
@@ -213,7 +216,7 @@ func printUsage(output io.Writer) {
 	fmt.Fprintln(output, "  session:    start --server (обязателен), --os, --dir | status [ID] --dir | capture ID --phase before|expected|after --file … --dir | compare ID --dir | end ID --dir")
 	fmt.Fprintln(output, "  request:    create --server --description --change \"ключ=было=станет\" | list | show ID | approve ID | reject ID --reason | apply ID | link ID --session")
 	fmt.Fprintln(output, "  journal:    list | verify [--file путь]")
-	fmt.Fprintln(output, "  web:        --address, --baseline, --signature, --public-key, --pin-file, --check-interval, --allow-non-loopback, --scope")
+	fmt.Fprintln(output, "  web:        --address, --baseline, --signature, --public-key, --pin-file, --check-interval, --sessions-dir, --requests-dir, --journal-file, --allow-non-loopback, --scope")
 	fmt.Fprintln(output)
 	fmt.Fprintln(output, "Коды выхода verify: 0 — отклонений нет, 3 — обнаружены отклонения (настраивается флагом --fail-on).")
 }
