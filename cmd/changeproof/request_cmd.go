@@ -147,6 +147,7 @@ func runRequestCreate(args []string, stdout, stderr io.Writer) int {
 	fmt.Fprintf(stdout, "  Изменений:   %d\n", len(request.Changes))
 	fmt.Fprintf(stdout, "Одобрить: changeproof request approve %s\n", request.ID)
 	fmt.Fprintf(stdout, "Связать:  changeproof request link %s --session <ID_сеанса>\n", request.ID)
+	appendJournalAction(stderr, "request.create", request.ID+" на "+request.Server)
 	return 0
 }
 
@@ -329,6 +330,7 @@ func runRequestTransition(args []string, stdout, stderr io.Writer, action string
 		return 1
 	}
 	fmt.Fprintf(stdout, "Заявка %s: %s.\n", id, requestStatusLabel(request.Status))
+	appendJournalAction(stderr, "request."+action, id+" → "+request.Status)
 	return 0
 }
 
@@ -372,6 +374,7 @@ func runRequestReject(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	fmt.Fprintf(stdout, "Заявка %s отклонена: %s.\n", id, reason)
+	appendJournalAction(stderr, "request.reject", id+" ("+reason+")")
 	return 0
 }
 
@@ -420,5 +423,6 @@ func runRequestLink(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	fmt.Fprintf(stdout, "Заявка %s привязана к сеансу %s.\n", id, sessionID)
+	appendJournalAction(stderr, "request.link", id+" → сеанс "+sessionID)
 	return 0
 }
