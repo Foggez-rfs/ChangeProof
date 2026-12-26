@@ -202,7 +202,7 @@ func printUsage(output io.Writer) {
 	fmt.Fprintln(output, "  init-key:   --private-key, --public-key, --pin-file, --pin, --pin-only")
 	fmt.Fprintln(output, "  rotate-key: --private-key, --public-key, --backup-dir, --pin-file")
 	fmt.Fprintln(output, "  collect:    --timeout")
-	fmt.Fprintln(output, "  session:    start --server (обязателен), --os, --dir | status [ID] --dir | capture ID --phase before|after --file … --dir | end ID --dir")
+	fmt.Fprintln(output, "  session:    start --server (обязателен), --os, --dir | status [ID] --dir | capture ID --phase before|expected|after --file … --dir | compare ID --dir | end ID --dir")
 	fmt.Fprintln(output, "  web:        --address, --baseline, --signature, --public-key, --pin-file, --check-interval, --allow-non-loopback, --scope")
 	fmt.Fprintln(output)
 	fmt.Fprintln(output, "Коды выхода verify: 0 — отклонений нет, 3 — обнаружены отклонения (настраивается флагом --fail-on).")

@@ -346,3 +346,110 @@ func TestSessionEndAndCaptureIDFirstOrder(t *testing.T) {
 		t.Fatalf("ошибка должна называть проблему: %s", stderr.String())
 	}
 }
+
+func seedSnapshots(t *testing.T, directory, id string, before, expected, after map[string]string) {
+	t.Helper()
+
+	seedSession(t, directory, id, "web-01", time.Now())
+	store := session.NewStore(directory)
+	if err := store.SaveSnapshot(id, session.PhaseBefore, session.Snapshot{Values: before}); err != nil {
+		t.Fatalf("before: %v", err)
+	}
+	if err := store.SaveSnapshot(id, session.PhaseExpected, session.Snapshot{Values: expected}); err != nil {
+		t.Fatalf("expected: %v", err)
+	}
+	if err := store.SaveSnapshot(id, session.PhaseAfter, session.Snapshot{Values: after}); err != nil {
+		t.Fatalf("after: %v", err)
+	}
+}
+
+func TestSessionCompareAllMatched(t *testing.T) {
+	directory := t.TempDir()
+	seedSnapshots(t, directory, "cmp-1",
+		map[string]string{"port": "8080", "host": "127.0.0.1"},
+		map[string]string{"port": "9090", "host": "127.0.0.1"},
+		map[string]string{"port": "9090", "host": "127.0.0.1"},
+	)
+	var stdout, stderr bytes.Buffer
+
+	if code := runSession([]string{"compare", "cmp-1", "--dir", directory}, &stdout, &stderr); code != 0 {
+		t.Fatalf("совпавший сеанс должен давать код 0, получен %d, stderr: %s", code, stderr.String())
+	}
+	out := stdout.String()
+	if !strings.Contains(out, "MATCHED") || !strings.Contains(out, "9090") {
+		t.Fatalf("в выводе должны быть статусы и значения: %s", out)
+	}
+}
+
+func TestSessionCompareNotApplied(t *testing.T) {
+	directory := t.TempDir()
+	seedSnapshots(t, directory, "cmp-2",
+		map[string]string{"port": "8080"},
+		map[string]string{"port": "9090"},
+		map[string]string{"port": "8080"},
+	)
+	var stdout, stderr bytes.Buffer
+
+	code := runSession([]string{"compare", "cmp-2", "--dir", directory}, &stdout, &stderr)
+	if code != 4 {
+		t.Fatalf("NOT_APPLIED должен давать код 4, получен %d", code)
+	}
+	if !strings.Contains(stdout.String(), "NOT_APPLIED") {
+		t.Fatalf("вывод должен называть статус: %s", stdout.String())
+	}
+}
+
+func TestSessionCompareUnexpected(t *testing.T) {
+	directory := t.TempDir()
+	seedSnapshots(t, directory, "cmp-3",
+		map[string]string{"port": "8080"},
+		map[string]string{"port": "9090"},
+		map[string]string{"port": "7070"},
+	)
+	var stdout, stderr bytes.Buffer
+
+	code := runSession([]string{"compare", "cmp-3", "--dir", directory}, &stdout, &stderr)
+	if code != 4 {
+		t.Fatalf("UNEXPECTED должен давать код 4, получен %d", code)
+	}
+	if !strings.Contains(stdout.String(), "UNEXPECTED") {
+		t.Fatalf("вывод должен называть статус: %s", stdout.String())
+	}
+}
+
+func TestSessionCompareMissingSnapshot(t *testing.T) {
+	directory := t.TempDir()
+	seedSession(t, directory, "cmp-4", "web-01", time.Now())
+	var stdout, stderr bytes.Buffer
+
+	code := runSession([]string{"compare", "cmp-4", "--dir", directory}, &stdout, &stderr)
+	if code != 1 {
+		t.Fatalf("сравнение без снимков должно давать код 1, получен %d", code)
+	}
+	if !strings.Contains(stderr.String(), "ещё не снят") {
+		t.Fatalf("ошибка должна объяснять, чего не хватает: %s", stderr.String())
+	}
+}
+
+func TestSessionCompareUnknownSession(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+
+	code := runSession([]string{"compare", "ghost", "--dir", t.TempDir()}, &stdout, &stderr)
+	if code != 1 {
+		t.Fatalf("сравнение без сеанса должно давать код 1, получен %d", code)
+	}
+}
+
+func TestSessionCaptureExpectedPhase(t *testing.T) {
+	directory := t.TempDir()
+	seedSession(t, directory, "cmp-5", "web-01", time.Now())
+	file := writeCaptureFile(t, directory, "plan.conf", "port=9090\n")
+	var stdout, stderr bytes.Buffer
+
+	if code := runSession([]string{"capture", "cmp-5", "--dir", directory, "--phase", "expected", "--file", file}, &stdout, &stderr); code != 0 {
+		t.Fatalf("capture expected должен пройти: код %d, stderr: %s", code, stderr.String())
+	}
+	if !strings.Contains(stdout.String(), "«ожидаемое»") {
+		t.Fatalf("вывод должен называть фазу: %s", stdout.String())
+	}
+}
