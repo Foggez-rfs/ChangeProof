@@ -57,7 +57,7 @@ ChangeProof состоит из трёх слоёв: CLI (`cmd/changeproof`), д
 | `internal/version` | Единое значение версии (прошивается `-ldflags`) |
 | `web` | Встраиваемые ресурсы панели: шаблоны, стили, JS |
 
-Пакеты `internal/session`, `internal/comparison`, `internal/changes` — фундамент будущих функций (удалённый сбор состояния, сравнение состояний, заявки на изменения) и в CLI пока не используются.
+Пакеты `internal/comparison` и `internal/changes` — фундамент будущих функций (сравнение состояний, заявки на изменения) и в CLI пока не используются. Пакет `internal/session` хранит сеансы настройки серверов: модели, идентификаторы, статусы и хранилище (`store.go`).
 
 ---
 
@@ -133,6 +133,7 @@ ChangeProof состоит из трёх слоёв: CLI (`cmd/changeproof`), д
 | Логика сравнения диска с Baseline | `internal/checker/checker.go` (`CheckSnapshot`) |
 | Отчёты и сводка | `internal/reporter/reporter.go` |
 | Scope-файл | `internal/config/scope.go` |
+| Сеансы настройки (модели, статусы, хранилище) | `internal/session/store.go` |
 | Сбор системной информации | `internal/collectors/system/` (`system_linux.go`, `system_windows.go`) |
 | Атомарная запись, журналы, лимиты, fsync | `internal/filetx/` |
 | Версия программы | `internal/version/version.go` |
