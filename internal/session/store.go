@@ -34,8 +34,8 @@ const sessionFileLimit int64 = 4 << 20 // 4 МиБ
 // но Store допускает и заранее выбранные читаемые значения («web-01-fix»).
 var sessionIDPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
 
-// NewID возвращает уникальный идентификатор вида «20261226-101500-4f2a1b»:
-// время старта плюс случайный суффикс, чтобы сеансы за одну секунду не слипались.
+// NewID — метка времени плюс случайный суффикс, чтобы сеансы
+// за одну секунду не слипались.
 func NewID(now time.Time) string {
 	random := make([]byte, 3)
 	if _, err := rand.Read(random); err != nil {
@@ -58,8 +58,8 @@ func ValidateID(id string) error {
 	return nil
 }
 
-// Store хранит сеансы по одному JSON-файлу в каталоге.
-// Запись идёт через internal/filetx — атомарно, как все артефакты проекта.
+// Store хранит сеансы и снимки по одному JSON-файлу в каталоге;
+// запись через internal/filetx.
 type Store struct {
 	directory string
 }
@@ -89,8 +89,8 @@ func (store *Store) Save(workSession WorkSession) error {
 	return nil
 }
 
-// Load читает сеанс по идентификатору. Разбор строгий: неизвестные поля и
-// данные после объекта считаются ошибкой — файл сеанса не место для сюрпризов.
+// Load читает сеанс. Разбор строгий: неизвестные поля и данные
+// после объекта считаются ошибкой.
 func (store *Store) Load(id string) (WorkSession, error) {
 	if err := ValidateID(id); err != nil {
 		return WorkSession{}, err
@@ -117,9 +117,8 @@ func (store *Store) Load(id string) (WorkSession, error) {
 	return workSession, nil
 }
 
-// List возвращает все сеансы каталога, новые сверху. Отсутствующий каталог
-// означает «сеансов ещё не было», а неповреждённое имя файла с ошибкой внутри —
-// ошибку: молча пропустить испорченный сеанс нельзя.
+// List возвращает все сеансы каталога, новые сверху.
+// Отсутствующий каталог — «сеансов ещё не было».
 func (store *Store) List() ([]WorkSession, error) {
 	entries, err := os.ReadDir(store.directory)
 	if err != nil {
@@ -147,8 +146,8 @@ func (store *Store) List() ([]WorkSession, error) {
 	return sessions, nil
 }
 
-// Finish завершает сеанс: in_progress → finished. Повторное завершение —
-// ошибка: время конца сеанса не должно молча переписываться.
+// Finish завершает сеанс: in_progress → finished.
+// Повторное завершение — ошибка.
 func (store *Store) Finish(id string, finishedAt time.Time) error {
 	workSession, err := store.Load(id)
 	if err != nil {
