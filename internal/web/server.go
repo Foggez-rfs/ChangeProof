@@ -42,6 +42,11 @@ type Options struct {
 	PublicKeyPath    string
 	PinPath          string
 	CheckInterval    time.Duration // 0 — автопроверка отключена
+
+	// Каталоги и файл журнала используются теми же хранилищами, что и CLI.
+	SessionsDir string
+	RequestsDir string
+	JournalPath string
 }
 
 type dashboardData struct {
@@ -123,6 +128,11 @@ func newWebServer(options Options) (*webServer, error) {
 	mux.Handle("/api/status", methodHandler(http.HandlerFunc(state.handleStatus), http.MethodGet))
 	mux.Handle("/api/check", methodHandler(http.HandlerFunc(state.handleCheckStart), http.MethodPost))
 	mux.Handle("/api/check/results", methodHandler(http.HandlerFunc(state.handleCheckResults), http.MethodGet))
+
+	// Реальные данные CLI-хранилищ; панель только читает их.
+	mux.Handle("/api/sessions", methodHandler(http.HandlerFunc(state.handleSessions), http.MethodGet))
+	mux.Handle("/api/requests", methodHandler(http.HandlerFunc(state.handleRequests), http.MethodGet))
+	mux.Handle("/api/journal", methodHandler(http.HandlerFunc(state.handleJournal), http.MethodGet))
 
 	// Наблюдение за папкой — см. watch.go.
 	mux.Handle("/api/watch", methodHandler(http.HandlerFunc(state.handleWatch), http.MethodGet, http.MethodPost))

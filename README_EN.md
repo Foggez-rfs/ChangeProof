@@ -66,9 +66,10 @@ What it is **not**:
                     │  Baseline comparison → report → exit code    │
                     └──────────────────────────────────────────────┘
 
-   The web panel reads the same artifacts read-only and shows results in
-   the browser; the "Watch" tab can monitor any folder with no Baseline
-   and no keys at all.
+   The web panel reads the same artifacts and CLI stores read-only and
+   shows results in the browser; its Requests, Sessions and Audit tabs
+   support filters and JSON export. The "Watch" tab can monitor any
+   folder with no Baseline and no keys at all.
 ```
 
 Key concepts:
@@ -264,6 +265,9 @@ $ ./changeproof collect
 | `--public-key` | `keys/baseline_public.key` | public key |
 | `--pin-file` | none | pin file for trust verification |
 | `--check-interval` | `60s` | auto-check/auto-watch interval; `0` disables |
+| `--sessions-dir` | `sessions` | session directory for the panel and CLI |
+| `--requests-dir` | `requests` | request directory for the panel and CLI |
+| `--journal-file` | `journal.jsonl` | journal file for the panel and CLI |
 | `--allow-non-loopback` | off | allow non-loopback binding (for containers) |
 | `--scope` | none | take artifact paths from a scope file |
 
@@ -383,6 +387,9 @@ This is monitoring, not proof: nothing is signed here. For provable state use `s
 | `POST /api/watch` | enable watch: body `{"path": "..."}` |
 | `POST /api/watch/scan` | scan the watched folder now (202 / 429) |
 | `POST /api/watch/stop` | disable watch |
+| `GET /api/sessions` | saved working sessions |
+| `GET /api/requests` | change requests |
+| `GET /api/journal` | journal entries and hash-chain verification result |
 
 Codes: `200` ok, `202` accepted (running in background), `400` bad request (non-existent path, not a directory, malformed JSON), `405` wrong method, `429` too frequent.
 
@@ -519,8 +526,8 @@ What is protected and how:
 
 ## Limitations
 
-- Remote server state collection and management are not implemented; the building blocks live in `internal/session`, `internal/comparison`, `internal/changes`.
-- The panel works with a single local Baseline; remote checks require running ChangeProof on the target machine.
+- Remote server state collection and management are not implemented; local sessions and requests are available through the CLI and panel.
+- The panel works with a local Baseline and local CLI stores; remote checks require running ChangeProof on the target machine.
 - No inotify/FSEvents: changes are visible on the next scan/check, not instantly.
 - Baselines are portable only between same-OS machines (native path separators).
 - v0.1.0: the Baseline and report formats are a public contract, but CLI interfaces may still change.
@@ -542,6 +549,7 @@ internal/config/        scope file
 internal/filetx/        atomic writes, journals, backups, read limits, fsync
 internal/collectors/    system information (collect and the panel)
 internal/web/           panel: server.go (routes), state.go (state),
+                        workspace.go (read-only CLI stores),
                         check.go (verification), watch.go (watch mode)
 internal/version/       version (baked via -ldflags)
 web/                    panel templates, styles, JS (embedded into the binary)

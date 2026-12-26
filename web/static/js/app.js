@@ -40,6 +40,9 @@ navigationItems.forEach((item) => {
         }
 
         currentSection.textContent = sectionNames[pageName] || "Раздел";
+        if (window.ChangeProofWorkspace) {
+            window.ChangeProofWorkspace.showPage(pageName);
+        }
     });
 });
 
@@ -93,7 +96,7 @@ async function fetchJSON(url, options) {
 }
 
 function formatTime(isoString) {
-    if (!isoString) {
+    if (!isoString || String(isoString).startsWith("0001-01-01")) {
         return "—";
     }
     const date = new Date(isoString);
@@ -327,6 +330,9 @@ async function refresh() {
     }
 
     renderStatus(status);
+    if (window.ChangeProofWorkspace) {
+        await window.ChangeProofWorkspace.refreshActive();
+    }
 
     const checkedAt = status.last_check ? status.last_check.checked_at : null;
     if (checkedAt === lastCheckedAt) {

@@ -677,3 +677,18 @@ func TestRotateKeyWarnsAboutStalePin(t *testing.T) {
 		t.Fatalf("кастомный pin-путь не упомянут в предупреждении: %q", stdout.String())
 	}
 }
+
+func TestParseWebArgsWorkspacePaths(t *testing.T) {
+	var stderr bytes.Buffer
+	paths, err := parseWebArgs([]string{
+		"--sessions-dir", "state/sessions",
+		"--requests-dir", "state/requests",
+		"--journal-file", "state/journal.jsonl",
+	}, &stderr)
+	if err != nil {
+		t.Fatalf("не удалось разобрать параметры web: %v", err)
+	}
+	if paths.SessionsDir != "state/sessions" || paths.RequestsDir != "state/requests" || paths.JournalPath != "state/journal.jsonl" {
+		t.Fatalf("неожиданные пути хранилищ: %+v", paths)
+	}
+}
