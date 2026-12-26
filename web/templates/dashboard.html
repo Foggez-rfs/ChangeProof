@@ -250,10 +250,21 @@
                             <p>Планирование и регистрация изменений инфраструктуры.</p>
                         </div>
                     </div>
-                    <article class="panel empty-state">
-                        <div class="empty-icon">⇄</div>
-                        <strong>Запросов пока нет</strong>
-                        <span>Здесь будут храниться планы изменений.</span>
+                    <div class="watch-error" id="requests-error" hidden></div>
+                    <article class="panel">
+                        <div class="empty-state" id="requests-empty">
+                            <div class="empty-icon">⇄</div>
+                            <strong>Заявок пока нет</strong>
+                            <span>Создайте заявку через CLI: changeproof request create …</span>
+                        </div>
+                        <div class="results-wrap" id="requests-wrap" hidden>
+                            <table class="results-table">
+                                <thead>
+                                    <tr><th>ID</th><th>Сервер</th><th>Статус</th><th>Изменений</th><th>Создана</th><th>Описание</th></tr>
+                                </thead>
+                                <tbody id="requests-body"></tbody>
+                            </table>
+                        </div>
                     </article>
                 </section>
 
@@ -264,10 +275,21 @@
                             <p>История и состояние работ администратора.</p>
                         </div>
                     </div>
-                    <article class="panel empty-state">
-                        <div class="empty-icon">◷</div>
-                        <strong>Рабочих сессий пока нет</strong>
-                        <span>Здесь будут отображаться сессии контроля изменений.</span>
+                    <div class="watch-error" id="sessions-error" hidden></div>
+                    <article class="panel">
+                        <div class="empty-state" id="sessions-empty">
+                            <div class="empty-icon">◷</div>
+                            <strong>Сессий пока нет</strong>
+                            <span>Начните сеанс через CLI: changeproof session start …</span>
+                        </div>
+                        <div class="results-wrap" id="sessions-wrap" hidden>
+                            <table class="results-table">
+                                <thead>
+                                    <tr><th>ID</th><th>Сервер</th><th>Статус</th><th>Начата</th><th>Завершена</th></tr>
+                                </thead>
+                                <tbody id="sessions-body"></tbody>
+                            </table>
+                        </div>
                     </article>
                 </section>
 
@@ -388,10 +410,25 @@
                             <p>История действий пользователей и системы.</p>
                         </div>
                     </div>
-                    <article class="panel empty-state">
-                        <div class="empty-icon">≡</div>
-                        <strong>Журнал пока пуст</strong>
-                        <span>Здесь будут регистрироваться действия в системе.</span>
+                    <div class="watch-error" id="journal-error" hidden></div>
+                    <article class="panel">
+                        <div class="system-row">
+                            <span>Целостность цепочки</span>
+                            <span class="state" id="journal-validity">Проверка…</span>
+                        </div>
+                        <div class="empty-state" id="journal-empty">
+                            <div class="empty-icon">≡</div>
+                            <strong>Журнал пока пуст</strong>
+                            <span>Действия session и request появятся здесь автоматически.</span>
+                        </div>
+                        <div class="results-wrap" id="journal-wrap" hidden>
+                            <table class="results-table">
+                                <thead>
+                                    <tr><th>№</th><th>Время</th><th>Действие</th><th>Детали</th><th>Хеш</th></tr>
+                                </thead>
+                                <tbody id="journal-body"></tbody>
+                            </table>
+                        </div>
                     </article>
                 </section>
 
