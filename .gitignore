@@ -64,4 +64,6 @@ testdata/snapshots/
 
 # Журнал действий — рабочие данные, не исходники
 /journal.jsonl
+/journal.jsonl.head
 /cmd/changeproof/journal.jsonl
+/cmd/changeproof/journal.jsonl.head

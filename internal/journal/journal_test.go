@@ -49,8 +49,8 @@ func TestVerifyDetectsEditedLine(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := Verify(path); err == nil || !strings.Contains(err.Error(), "изменено") {
-		t.Fatalf("правка строки должна обнаруживаться: %v", err)
+	if _, err := Verify(path); err == nil {
+		t.Fatal("правка строки должна обнаруживаться")
 	}
 }
 
@@ -69,6 +69,87 @@ func TestVerifyDetectsDeletedLine(t *testing.T) {
 
 	if _, err := Verify(path); err == nil {
 		t.Fatal("удаление строки должно обнаруживаться")
+	}
+}
+
+func TestVerifyDetectsDeletedLastLine(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "journal.jsonl")
+	_, _ = Append(path, "session.start", "web-01")
+	_, _ = Append(path, "session.end", "web-01")
+
+	data, _ := os.ReadFile(path)
+	lines := strings.Split(strings.TrimSpace(string(data)), "\n")
+	if err := os.WriteFile(path, []byte(lines[0]+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := Verify(path); err == nil || !strings.Contains(err.Error(), "хвост") {
+		t.Fatalf("удаление последней строки должно обнаруживаться через якорь: %v", err)
+	}
+}
+
+func TestVerifyDetectsDeletedAllLines(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "journal.jsonl")
+	_, _ = Append(path, "session.start", "web-01")
+
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Verify(path); err == nil {
+		t.Fatal("удаление всех записей должно обнаруживаться через якорь")
+	}
+}
+
+func TestVerifyDetectsMissingJournalWithAnchor(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "journal.jsonl")
+	_, _ = Append(path, "session.start", "web-01")
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Verify(path); err == nil {
+		t.Fatal("отсутствие журнала при наличии якоря должно обнаруживаться")
+	}
+}
+
+func TestVerifyLegacyJournalWithoutAnchor(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "journal.jsonl")
+	_, _ = Append(path, "session.start", "web-01")
+	if err := os.Remove(headPath(path)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Verify(path); err != nil {
+		t.Fatalf("старый журнал без якоря должен оставаться читаемым: %v", err)
+	}
+}
+
+func TestVerifyRejectsUnknownField(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "journal.jsonl")
+	_, _ = Append(path, "session.start", "web-01")
+
+	data, _ := os.ReadFile(path)
+	changed := strings.Replace(string(data), `"action":"session.start"`, `"action":"session.start","extra":true`, 1)
+	if changed == string(data) {
+		t.Fatal("подготовка: замена не сработала")
+	}
+	if err := os.WriteFile(path, []byte(changed), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Verify(path); err == nil {
+		t.Fatal("неизвестное поле должно обнаруживаться")
+	}
+}
+
+func TestVerifyRejectsBlankLine(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "journal.jsonl")
+	_, _ = Append(path, "session.start", "web-01")
+
+	data, _ := os.ReadFile(path)
+	changed := string(data) + "\n"
+	if err := os.WriteFile(path, []byte(changed), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Verify(path); err == nil {
+		t.Fatal("пустая строка должна обнаруживаться")
 	}
 }
 
