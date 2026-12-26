@@ -16,17 +16,20 @@ func sessionUsage(output io.Writer) {
 	fmt.Fprintln(output, "Подкоманды session:")
 	fmt.Fprintln(output, "  session start            — открыть сеанс настройки сервера")
 	fmt.Fprintln(output, "  session status [ID]      — список сеансов или один сеанс")
+	fmt.Fprintln(output, "  session capture ID       — снять настройки «до»/«после» для сравнения")
 	fmt.Fprintln(output, "  session end ID           — завершить сеанс")
 	fmt.Fprintln(output)
 	fmt.Fprintln(output, "Параметры:")
-	fmt.Fprintln(output, "  session start  --server (обязателен), --os, --dir")
-	fmt.Fprintln(output, "  session status --dir [ID]")
-	fmt.Fprintln(output, "  session end    --dir ID")
+	fmt.Fprintln(output, "  session start   --server (обязателен), --os, --dir")
+	fmt.Fprintln(output, "  session status  --dir [ID]")
+	fmt.Fprintln(output, "  session capture --phase before|after (обязательна), --file (один или несколько), --dir")
+	fmt.Fprintln(output, "  session end     --dir ID")
 	fmt.Fprintln(output)
+	fmt.Fprintln(output, "Настройки читаются как плоский список «ключ=значение» (комментарии # и ; пропускаются).")
 	fmt.Fprintln(output, "По умолчанию сеансы хранятся в каталоге sessions текущей директории.")
 }
 
-// runSession маршрутизирует подкоманды session start/status/end.
+// runSession маршрутизирует подкоманды session start/status/capture/end.
 func runSession(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
 		sessionUsage(stderr)
@@ -38,6 +41,8 @@ func runSession(args []string, stdout, stderr io.Writer) int {
 		return runSessionStart(args[1:], stdout, stderr)
 	case "status":
 		return runSessionStatus(args[1:], stdout, stderr)
+	case "capture":
+		return runSessionCapture(args[1:], stdout, stderr)
 	case "end":
 		return runSessionEnd(args[1:], stdout, stderr)
 	default:
@@ -151,11 +156,104 @@ func runSessionStatus(args []string, stdout, stderr io.Writer) int {
 	if !workSession.FinishedAt.IsZero() {
 		fmt.Fprintf(stdout, "  Завершён:  %s\n", workSession.FinishedAt.Format("02.01.2006 15:04:05"))
 	}
+	before, beforeErr := sessionStore.LoadSnapshot(workSession.ID, session.PhaseBefore)
+	after, afterErr := sessionStore.LoadSnapshot(workSession.ID, session.PhaseAfter)
+	fmt.Fprintf(stdout, "  Снимок «до»:    %s\n", snapshotSummaryLine(before, beforeErr))
+	fmt.Fprintf(stdout, "  Снимок «после»: %s\n", snapshotSummaryLine(after, afterErr))
 	return 0
 }
 
-// runSessionEnd завершает активный сеанс.
+// snapshotSummaryLine описывает состояние снимка одной строкой.
+func snapshotSummaryLine(snapshot session.Snapshot, err error) string {
+	if err != nil {
+		return "ещё не снят"
+	}
+	return fmt.Sprintf("%d настроек (снят %s)", len(snapshot.Values), snapshot.CreatedAt.Format("02.01.2006 15:04"))
+}
+
+// fileListFlags накапливает повторяющиеся значения --file.
+type fileListFlags []string
+
+func (files *fileListFlags) String() string { return strings.Join(*files, ", ") }
+
+func (files *fileListFlags) Set(value string) error {
+	*files = append(*files, value)
+	return nil
+}
+
+// runSessionCapture снимает настройки сеанса в фазу «до»/«после».
+// Снимок хранится рядом с сеансом и позже сравнивается командой
+// session compare. Идентификатор можно писать до или после флагов.
+func runSessionCapture(args []string, stdout, stderr io.Writer) int {
+	sessionID := ""
+	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
+		sessionID = args[0]
+		args = args[1:]
+	}
+
+	flags := flag.NewFlagSet("session capture", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+
+	var store sessionStoreFlags
+	var phase string
+	var files fileListFlags
+	addSessionStoreFlags(flags, &store)
+	flags.StringVar(&phase, "phase", "", "Фаза снимка: before или after (обязательна)")
+	flags.Var(&files, "file", "Файл настроек «ключ=значение» (можно указывать несколько раз)")
+	if err := flags.Parse(args); err != nil {
+		return 2
+	}
+
+	remaining := flags.Args()
+	if sessionID != "" {
+		if len(remaining) != 0 {
+			fmt.Fprintln(stderr, "идентификатор указан дважды: до флагов и после них")
+			return 2
+		}
+	} else {
+		if len(remaining) != 1 {
+			fmt.Fprintln(stderr, "укажите идентификатор: session capture <ID> --phase before|after --file путь")
+			return 2
+		}
+		sessionID = remaining[0]
+	}
+	if phase == "" {
+		fmt.Fprintln(stderr, "укажите фазу снимка: --phase before или --phase after")
+		return 2
+	}
+	if len(files) == 0 {
+		fmt.Fprintln(stderr, "укажите файлы настроек: --file путь (можно несколько раз)")
+		return 2
+	}
+
+	snapshot, err := session.NewStore(store.Directory).CaptureValues(sessionID, phase, files)
+	if err != nil {
+		fmt.Fprintf(stderr, "Ошибка снимка: %v\n", err)
+		return 1
+	}
+
+	phaseLabel := "«до»"
+	if phase == session.PhaseAfter {
+		phaseLabel = "«после»"
+	}
+	fmt.Fprintf(stdout, "Снимок %s сохранён: %d настроек из %d файлов.\n", phaseLabel, len(snapshot.Values), len(files))
+	if phase == session.PhaseBefore {
+		fmt.Fprintln(stdout, "После правок снимите «после»: changeproof session capture <ID> --phase after --file …")
+	} else {
+		fmt.Fprintln(stdout, "Сравнить: changeproof session compare <ID>")
+	}
+	return 0
+}
+
+// runSessionEnd завершает активный сеанс. Идентификатор можно писать
+// до или после флагов.
 func runSessionEnd(args []string, stdout, stderr io.Writer) int {
+	sessionID := ""
+	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
+		sessionID = args[0]
+		args = args[1:]
+	}
+
 	flags := flag.NewFlagSet("session end", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 
@@ -164,17 +262,26 @@ func runSessionEnd(args []string, stdout, stderr io.Writer) int {
 	if err := flags.Parse(args); err != nil {
 		return 2
 	}
+
 	remaining := flags.Args()
-	if len(remaining) != 1 {
-		fmt.Fprintln(stderr, "укажите идентификатор: session end <ID>")
-		return 2
+	if sessionID != "" {
+		if len(remaining) != 0 {
+			fmt.Fprintln(stderr, "идентификатор указан дважды: до флагов и после них")
+			return 2
+		}
+	} else {
+		if len(remaining) != 1 {
+			fmt.Fprintln(stderr, "укажите идентификатор: session end <ID>")
+			return 2
+		}
+		sessionID = remaining[0]
 	}
 
-	if err := session.NewStore(store.Directory).Finish(remaining[0], time.Now().UTC()); err != nil {
+	if err := session.NewStore(store.Directory).Finish(sessionID, time.Now().UTC()); err != nil {
 		fmt.Fprintf(stderr, "Ошибка завершения сеанса: %v\n", err)
 		return 1
 	}
-	fmt.Fprintf(stdout, "Сеанс %s завершён.\n", remaining[0])
+	fmt.Fprintf(stdout, "Сеанс %s завершён.\n", sessionID)
 	return 0
 }
 
