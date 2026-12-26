@@ -14,10 +14,11 @@ import (
 	"changeproof/internal/filetx"
 )
 
-// Фазы снимка сеанса: состояние до изменений и после.
+// Фазы снимка сеанса: состояние до изменений, ожидаемое и после.
 const (
-	PhaseBefore = "before"
-	PhaseAfter  = "after"
+	PhaseBefore   = "before"
+	PhaseExpected = "expected"
+	PhaseAfter    = "after"
 )
 
 // captureFileLimit ограничивает размер одного файла настроек,
@@ -29,15 +30,17 @@ const (
 
 // validPhase проверяет имя фазы: оно попадает в имя файла.
 func validPhase(phase string) bool {
-	return phase == PhaseBefore || phase == PhaseAfter
+	switch phase {
+	case PhaseBefore, PhaseExpected, PhaseAfter:
+		return true
+	}
+	return false
 }
 
-// ParseValues разбирает файл настроек в пары «ключ=значение».
-//
-// Формат сознательно простой и честный: одна настройка на строку,
-// пустые строки и комментарии (#, ;) пропускаются, значение может
-// содержать «=». Секции INI не поддерживаются — об этом сообщается
-// явно, чтобы настройки не терялись молча.
+// ParseValues разбирает плоский файл «ключ=значение»: одна настройка на
+// строку, комментарии # и ; пропускаются. Секции INI не поддерживаются
+// сознательно — при встрече возвращается ошибка, чтобы настройки не
+// терялись молча.
 func ParseValues(data []byte) (map[string]string, error) {
 	values := make(map[string]string)
 
@@ -65,16 +68,14 @@ func ParseValues(data []byte) (map[string]string, error) {
 	return values, nil
 }
 
-// SaveSnapshot сохраняет снимок сеанса: sessions/<id>.<phase>.snapshot.
-// Сеанс должен существовать и быть открытым — завершённые сеансы
-// доступны только для чтения. Повторный снимок той же фазы отклоняется:
-// «до», перезаписанное после правок, разрушило бы основу сравнения.
+// SaveSnapshot сохраняет снимок фазы. Сеанс должен быть открыт,
+// повторное снятие той же фазы запрещено.
 func (store *Store) SaveSnapshot(id, phase string, snapshot Snapshot) error {
 	if err := ValidateID(id); err != nil {
 		return err
 	}
 	if !validPhase(phase) {
-		return fmt.Errorf("неизвестная фаза снимка %q (допустимо: %s, %s)", phase, PhaseBefore, PhaseAfter)
+		return fmt.Errorf("неизвестная фаза снимка %q (допустимо: %s, %s, %s)", phase, PhaseBefore, PhaseExpected, PhaseAfter)
 	}
 
 	workSession, err := store.Load(id)
@@ -109,8 +110,7 @@ func (store *Store) SaveSnapshot(id, phase string, snapshot Snapshot) error {
 	return nil
 }
 
-// LoadSnapshot читает снимок фазы. Отсутствующий снимок — не ошибка
-// хранилища, а рабочая ситуация, поэтому отличие видно из текста.
+// LoadSnapshot читает снимок фазы.
 func (store *Store) LoadSnapshot(id, phase string) (Snapshot, error) {
 	if err := ValidateID(id); err != nil {
 		return Snapshot{}, err
@@ -143,9 +143,8 @@ func (store *Store) LoadSnapshot(id, phase string) (Snapshot, error) {
 	return snapshot, nil
 }
 
-// CaptureValues читает файлы настроек и собирает снимок фазы.
-// Повтор ключа в разных файлах — ошибка: слои конфигурации
-// склеиваются сбоем, а не молчаливой заменой.
+// CaptureValues снимает фазу из перечисленных файлов.
+// Повтор ключа с разными значениями в разных файлах — ошибка.
 func (store *Store) CaptureValues(id, phase string, files []string) (Snapshot, error) {
 	if len(files) == 0 {
 		return Snapshot{}, fmt.Errorf("укажите хотя бы один файл настроек: --file путь")
