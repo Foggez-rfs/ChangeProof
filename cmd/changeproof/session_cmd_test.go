@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
@@ -180,5 +182,167 @@ func TestSessionHelpMentionedInUsage(t *testing.T) {
 
 	if !strings.Contains(stdout.String(), "session") {
 		t.Fatalf("справка должна упоминать session: %s", stdout.String())
+	}
+}
+
+func writeCaptureFile(t *testing.T, directory, name, content string) string {
+	t.Helper()
+
+	path := filepath.Join(directory, name)
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestSessionCaptureSavesBeforeAndAfter(t *testing.T) {
+	directory := t.TempDir()
+	seedSession(t, directory, "cap-me", "web-01", time.Now())
+	first := writeCaptureFile(t, directory, "app.conf", "port=8080\nhost=127.0.0.1\n")
+	second := writeCaptureFile(t, directory, "app.conf.v2", "port=9090\nhost=127.0.0.1\n")
+
+	var stdout, stderr bytes.Buffer
+	if code := runSession([]string{"capture", "cap-me", "--dir", directory, "--phase", "before", "--file", first}, &stdout, &stderr); code != 0 {
+		t.Fatalf("capture before должен пройти: код %d, stderr: %s", code, stderr.String())
+	}
+	if !strings.Contains(stdout.String(), "2 настроек") {
+		t.Fatalf("вывод должен называть число настроек: %s", stdout.String())
+	}
+
+	stdout.Reset()
+	if code := runSession([]string{"capture", "cap-me", "--dir", directory, "--phase", "after", "--file", second}, &stdout, &stderr); code != 0 {
+		t.Fatalf("capture after должен пройти: код %d, stderr: %s", code, stderr.String())
+	}
+
+	store := session.NewStore(directory)
+	before, err := store.LoadSnapshot("cap-me", session.PhaseBefore)
+	if err != nil {
+		t.Fatal(err)
+	}
+	after, err := store.LoadSnapshot("cap-me", session.PhaseAfter)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if before.Values["port"] != "8080" || after.Values["port"] != "9090" {
+		t.Fatalf("фазы перепутались: %v / %v", before.Values, after.Values)
+	}
+}
+
+func TestSessionCaptureMissingSession(t *testing.T) {
+	directory := t.TempDir()
+	file := writeCaptureFile(t, directory, "app.conf", "port=8080\n")
+	var stdout, stderr bytes.Buffer
+
+	code := runSession([]string{"capture", "ghost", "--dir", directory, "--phase", "before", "--file", file}, &stdout, &stderr)
+	if code != 1 {
+		t.Fatalf("снимок несуществующего сеанса должен давать код 1, получен %d", code)
+	}
+	if !strings.Contains(stderr.String(), "не найден") {
+		t.Fatalf("ошибка должна объяснять проблему: %s", stderr.String())
+	}
+}
+
+func TestSessionCaptureRequiresPhaseAndFiles(t *testing.T) {
+	directory := t.TempDir()
+	file := writeCaptureFile(t, directory, "app.conf", "port=8080\n")
+	var stdout, stderr bytes.Buffer
+
+	if code := runSession([]string{"capture", "x", "--dir", directory, "--file", file}, &stdout, &stderr); code != 2 {
+		t.Fatalf("capture без фазы должен давать код 2, получен %d", code)
+	}
+	if !strings.Contains(stderr.String(), "--phase") {
+		t.Fatalf("подсказка должна упоминать --phase: %s", stderr.String())
+	}
+
+	stderr.Reset()
+	if code := runSession([]string{"capture", "x", "--dir", directory, "--phase", "before"}, &stdout, &stderr); code != 2 {
+		t.Fatalf("capture без файлов должен давать код 2, получен %d", code)
+	}
+	if !strings.Contains(stderr.String(), "--file") {
+		t.Fatalf("подсказка должна упоминать --file: %s", stderr.String())
+	}
+}
+
+func TestSessionCaptureRejectsBadPhase(t *testing.T) {
+	directory := t.TempDir()
+	file := writeCaptureFile(t, directory, "app.conf", "port=8080\n")
+	var stdout, stderr bytes.Buffer
+
+	code := runSession([]string{"capture", "x", "--dir", directory, "--phase", "midway", "--file", file}, &stdout, &stderr)
+	if code != 1 {
+		t.Fatalf("неизвестная фаза должна давать код 1, получен %d", code)
+	}
+}
+
+func TestSessionCaptureRejectsOverwrite(t *testing.T) {
+	directory := t.TempDir()
+	seedSession(t, directory, "cap-2", "web-01", time.Now())
+	file := writeCaptureFile(t, directory, "app.conf", "port=8080\n")
+	var stdout, stderr bytes.Buffer
+
+	if code := runSession([]string{"capture", "cap-2", "--dir", directory, "--phase", "before", "--file", file}, &stdout, &stderr); code != 0 {
+		t.Fatalf("первый снимок должен пройти: код %d", code)
+	}
+	if code := runSession([]string{"capture", "cap-2", "--dir", directory, "--phase", "before", "--file", file}, &stdout, &stderr); code != 1 {
+		t.Fatalf("повторный снимок должен давать код 1, получен %d", code)
+	}
+	if !strings.Contains(stderr.String(), "уже снят") {
+		t.Fatalf("ошибка должна объяснять повтор: %s", stderr.String())
+	}
+}
+
+func TestSessionStatusShowsSnapshotSummary(t *testing.T) {
+	directory := t.TempDir()
+	seedSession(t, directory, "cap-3", "web-01", time.Now())
+	file := writeCaptureFile(t, directory, "app.conf", "port=8080\n")
+	var stdout, stderr bytes.Buffer
+
+	if code := runSession([]string{"status", "--dir", directory, "cap-3"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("status должен пройти: код %d, stderr: %s", code, stderr.String())
+	}
+	if !strings.Contains(stdout.String(), "ещё не снят") {
+		t.Fatalf("без снимков status должен это говорить: %s", stdout.String())
+	}
+
+	if code := runSession([]string{"capture", "cap-3", "--dir", directory, "--phase", "before", "--file", file}, &stdout, &stderr); code != 0 {
+		t.Fatalf("capture должен пройти: код %d, stderr: %s", code, stderr.String())
+	}
+
+	stdout.Reset()
+	if code := runSession([]string{"status", "--dir", directory, "cap-3"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("status должен пройти: код %d, stderr: %s", code, stderr.String())
+	}
+	out := stdout.String()
+	if !strings.Contains(out, "1 настроек") || !strings.Contains(out, "«до»") || !strings.Contains(out, "«после»") {
+		t.Fatalf("status должен показывать обе фазы: %s", out)
+	}
+}
+
+func TestSessionEndAndCaptureIDFirstOrder(t *testing.T) {
+	directory := t.TempDir()
+	seedSession(t, directory, "order-1", "web-01", time.Now())
+	file := writeCaptureFile(t, directory, "app.conf", "port=8080\n")
+	var stdout, stderr bytes.Buffer
+
+	if code := runSession([]string{"capture", "order-1", "--dir", directory, "--phase", "before", "--file", file}, &stdout, &stderr); code != 0 {
+		t.Fatalf("capture: ID до флагов должен работать: код %d, stderr: %s", code, stderr.String())
+	}
+	if code := runSession([]string{"end", "order-1", "--dir", directory}, &stdout, &stderr); code != 0 {
+		t.Fatalf("end: ID до флагов должен работать: код %d, stderr: %s", code, stderr.String())
+	}
+	got, err := session.NewStore(directory).Load("order-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Status != session.StatusFinished {
+		t.Fatalf("сеанс должен быть завершён: %+v", got)
+	}
+
+	stderr.Reset()
+	if code := runSession([]string{"end", "order-1", "--dir", directory, "order-1"}, &stdout, &stderr); code != 2 {
+		t.Fatalf("двойной идентификатор должен давать код 2, получен %d", code)
+	}
+	if !strings.Contains(stderr.String(), "дважды") {
+		t.Fatalf("ошибка должна называть проблему: %s", stderr.String())
 	}
 }
