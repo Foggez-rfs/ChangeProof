@@ -134,6 +134,7 @@ ChangeProof состоит из трёх слоёв: CLI (`cmd/changeproof`), д
 | Отчёты и сводка | `internal/reporter/reporter.go` |
 | Scope-файл | `internal/config/scope.go` |
 | Сеансы настройки (модели, статусы, хранилище) | `internal/session/store.go` |
+| CLI-команды session (start/status/end) | `cmd/changeproof/session_cmd.go` |
 | Сбор системной информации | `internal/collectors/system/` (`system_linux.go`, `system_windows.go`) |
 | Атомарная запись, журналы, лимиты, fsync | `internal/filetx/` |
 | Версия программы | `internal/version/version.go` |
