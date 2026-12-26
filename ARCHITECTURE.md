@@ -83,6 +83,7 @@ ChangeProof состоит из трёх слоёв: CLI (`cmd/changeproof`), д
 
 - Панель читает артефакты только на чтение; сводка Baseline кэшируется по времени модификации файла.
 - `/api/sessions`, `/api/requests` и `/api/journal` читают те же каталоги и файл журнала, что и CLI; пути задаются `--sessions-dir`, `--requests-dir`, `--journal-file`.
+- Клиентский модуль `workspace.js` показывает сводку, таблицы, фильтры и экспорт JSON; журнал всегда проверяется при чтении.
 - Проверка выполняется в фоновом горутине: по таймеру `--check-interval` и по кнопке; параллельные проверки исключаются флагом `checking`.
 - Наблюдение (`watch.go`) делает снимок папки (хеш каждого файла), по сканам вычисляет diff (ADDED/CHANGED/REMOVED); состояние защищено отдельным мьютексом, скан не блокирует опрос API.
 
@@ -150,6 +151,7 @@ ChangeProof состоит из трёх слоёв: CLI (`cmd/changeproof`), д
 | Наблюдение за папкой | `internal/web/watch.go` |
 | Разметка панели | `web/templates/dashboard.html` |
 | Логика клиента панели | `web/static/js/app.js` |
+| Сводка, таблицы, фильтры и экспорт CLI-данных | `web/static/js/workspace.js` |
 | Стили панели | `web/static/css/style.css` |
 | Встраивание статики в бинарник | `web/assets.go` |
 | Docker | `Dockerfile`, `docker-compose.yml`, `.dockerignore` |

@@ -146,3 +146,28 @@ func TestAPIWorkspaceRejectsWriteMethods(t *testing.T) {
 		}
 	}
 }
+
+func TestDashboardIncludesWorkspaceModule(t *testing.T) {
+	handler, err := NewHandler(Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/", nil))
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("GET /: ожидался HTTP 200, получен %d", recorder.Code)
+	}
+	body := recorder.Body.String()
+	for _, fragment := range []string{
+		`src="/static/js/workspace.js"`,
+		`id="summary-sessions"`,
+		`id="requests-filter"`,
+		`id="sessions-filter"`,
+		`id="journal-filter"`,
+		`id="requests-export"`,
+	} {
+		if !strings.Contains(body, fragment) {
+			t.Errorf("панель не содержит %s", fragment)
+		}
+	}
+}

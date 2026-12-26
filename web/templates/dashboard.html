@@ -107,6 +107,33 @@
                         </article>
                     </div>
 
+                    <article class="panel">
+                        <div class="panel-heading">
+                            <div>
+                                <h3>Рабочие данные</h3>
+                                <p>Сеансы, заявки и журнал из тех же хранилищ, что и CLI</p>
+                            </div>
+                            <button class="action-button" id="dashboard-refresh">Обновить данные</button>
+                        </div>
+                        <div class="stats-grid stats-grid--workspace">
+                            <article class="stat-card">
+                                <div class="stat-label">Сессии</div>
+                                <div class="stat-value" id="summary-sessions">—</div>
+                                <div class="stat-description">все сохранённые сеансы</div>
+                            </article>
+                            <article class="stat-card">
+                                <div class="stat-label">Заявки</div>
+                                <div class="stat-value" id="summary-requests">—</div>
+                                <div class="stat-description">все сохранённые заявки</div>
+                            </article>
+                            <article class="stat-card">
+                                <div class="stat-label">Журнал</div>
+                                <div class="stat-value" id="summary-journal">—</div>
+                                <div class="stat-description" id="summary-journal-note">проверка целостности</div>
+                            </article>
+                        </div>
+                    </article>
+
                     <div class="dashboard-grid">
                         <article class="panel">
                             <div class="panel-heading">
@@ -250,6 +277,19 @@
                             <p>Планирование и регистрация изменений инфраструктуры.</p>
                         </div>
                     </div>
+                    <div class="watch-controls">
+                        <input type="text" id="requests-filter" class="text-input" placeholder="Поиск по ID, серверу или описанию" spellcheck="false">
+                        <select id="requests-status" class="text-input">
+                            <option value="">Все статусы</option>
+                            <option value="draft">Черновик</option>
+                            <option value="approved">Одобрена</option>
+                            <option value="applied">Исполнена</option>
+                            <option value="rejected">Отклонена</option>
+                        </select>
+                        <button class="action-button action-button--ghost" id="requests-refresh">Обновить</button>
+                        <button class="action-button action-button--ghost" id="requests-export">Экспорт JSON</button>
+                    </div>
+                    <p class="watch-hint" id="requests-count"></p>
                     <div class="watch-error" id="requests-error" hidden></div>
                     <article class="panel">
                         <div class="empty-state" id="requests-empty">
@@ -275,6 +315,17 @@
                             <p>История и состояние работ администратора.</p>
                         </div>
                     </div>
+                    <div class="watch-controls">
+                        <input type="text" id="sessions-filter" class="text-input" placeholder="Поиск по ID или серверу" spellcheck="false">
+                        <select id="sessions-status" class="text-input">
+                            <option value="">Все статусы</option>
+                            <option value="in_progress">Идёт</option>
+                            <option value="finished">Завершён</option>
+                        </select>
+                        <button class="action-button action-button--ghost" id="sessions-refresh">Обновить</button>
+                        <button class="action-button action-button--ghost" id="sessions-export">Экспорт JSON</button>
+                    </div>
+                    <p class="watch-hint" id="sessions-count"></p>
                     <div class="watch-error" id="sessions-error" hidden></div>
                     <article class="panel">
                         <div class="empty-state" id="sessions-empty">
@@ -410,6 +461,12 @@
                             <p>История действий пользователей и системы.</p>
                         </div>
                     </div>
+                    <div class="watch-controls">
+                        <input type="text" id="journal-filter" class="text-input" placeholder="Поиск по действию или деталям" spellcheck="false">
+                        <button class="action-button action-button--ghost" id="audit-refresh">Проверить и обновить</button>
+                        <button class="action-button action-button--ghost" id="audit-export">Экспорт JSON</button>
+                    </div>
+                    <p class="watch-hint" id="journal-count"></p>
                     <div class="watch-error" id="journal-error" hidden></div>
                     <article class="panel">
                         <div class="system-row">
@@ -467,6 +524,7 @@
         </main>
     </div>
 
+    <script src="/static/js/workspace.js"></script>
     <script src="/static/js/app.js"></script>
 </body>
 </html>

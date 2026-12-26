@@ -42,7 +42,9 @@ navigationItems.forEach((item) => {
 
         currentSection.textContent = sectionNames[pageName] || "Раздел";
         activePage = pageName;
-        refreshWorkspacePage(pageName, true);
+        if (window.ChangeProofWorkspace) {
+            window.ChangeProofWorkspace.showPage(pageName);
+        }
     });
 });
 
@@ -330,7 +332,9 @@ async function refresh() {
     }
 
     renderStatus(status);
-    await refreshWorkspacePage(activePage, false);
+    if (window.ChangeProofWorkspace) {
+        await window.ChangeProofWorkspace.refreshActive();
+    }
 
     const checkedAt = status.last_check ? status.last_check.checked_at : null;
     if (checkedAt === lastCheckedAt) {
@@ -571,169 +575,6 @@ try {
     }
 } catch (storageError) {
     // нет доступа к localStorage — вводим вручную
-}
-
-// ===== Реальные данные CLI-хранилищ =====
-
-const workspaceEndpoints = {
-    requests: "/api/requests",
-    sessions: "/api/sessions",
-    audit: "/api/journal"
-};
-const workspaceErrorIds = {
-    requests: "requests-error",
-    sessions: "sessions-error",
-    audit: "journal-error"
-};
-const requestStatusLabels = {
-    draft: "черновик",
-    approved: "одобрена",
-    applied: "исполнена",
-    rejected: "отклонена"
-};
-const sessionStatusLabels = {
-    in_progress: "идёт",
-    finished: "завершён"
-};
-let lastWorkspaceRefresh = 0;
-let workspaceRequestSerial = 0;
-
-function clearWorkspaceError(pageName) {
-    const errorBox = document.getElementById(workspaceErrorIds[pageName]);
-    if (errorBox) {
-        errorBox.hidden = true;
-        errorBox.textContent = "";
-    }
-}
-
-function showWorkspaceError(pageName, message) {
-    const errorBox = document.getElementById(workspaceErrorIds[pageName]);
-    if (errorBox) {
-        errorBox.textContent = message;
-        errorBox.hidden = false;
-    }
-
-    const prefix = pageName === "audit" ? "journal" : pageName;
-    const emptyState = document.getElementById(`${prefix}-empty`);
-    const resultsWrap = document.getElementById(`${prefix}-wrap`);
-    const tableBody = document.getElementById(`${prefix}-body`);
-    if (emptyState) {
-        emptyState.hidden = true;
-    }
-    if (resultsWrap) {
-        resultsWrap.hidden = true;
-    }
-    if (tableBody) {
-        tableBody.textContent = "";
-    }
-}
-
-function renderWorkspaceTable(prefix, rows) {
-    const emptyState = document.getElementById(`${prefix}-empty`);
-    const resultsWrap = document.getElementById(`${prefix}-wrap`);
-    const tableBody = document.getElementById(`${prefix}-body`);
-    if (!emptyState || !resultsWrap || !tableBody) {
-        return;
-    }
-
-    const hasRows = rows.length > 0;
-    emptyState.hidden = hasRows;
-    resultsWrap.hidden = !hasRows;
-    tableBody.textContent = "";
-
-    rows.forEach((values) => {
-        const row = document.createElement("tr");
-        values.forEach((value, index) => {
-            const cell = document.createElement("td");
-            cell.textContent = value === null || value === undefined || value === "" ? "—" : String(value);
-            if (index === 0) {
-                cell.className = "results-path";
-            }
-            row.appendChild(cell);
-        });
-        tableBody.appendChild(row);
-    });
-}
-
-function renderRequests(data) {
-    clearWorkspaceError("requests");
-    const requests = Array.isArray(data.requests) ? data.requests : [];
-    const rows = requests.map((request) => [
-        request.id,
-        request.server,
-        requestStatusLabels[request.status] || request.status,
-        Array.isArray(request.changes) ? request.changes.length : 0,
-        formatTime(request.created_at),
-        request.description
-    ]);
-    renderWorkspaceTable("requests", rows);
-}
-
-function renderSessions(data) {
-    clearWorkspaceError("sessions");
-    const sessions = Array.isArray(data.sessions) ? data.sessions : [];
-    const rows = sessions.map((workSession) => [
-        workSession.id,
-        workSession.server,
-        sessionStatusLabels[workSession.status] || workSession.status,
-        formatTime(workSession.started_at),
-        formatTime(workSession.finished_at)
-    ]);
-    renderWorkspaceTable("sessions", rows);
-}
-
-function renderJournal(data) {
-    const valid = data.valid !== false;
-    setText("journal-validity", valid ? "Цепочка цела" : "Цепочка нарушена");
-    setElementClass("journal-validity", `state ${valid ? "state-online" : "state-pending"}`);
-
-    if (!valid) {
-        showWorkspaceError("audit", data.error || "Журнал повреждён");
-        return;
-    }
-
-    clearWorkspaceError("audit");
-    const entries = Array.isArray(data.entries) ? data.entries : [];
-    const rows = entries.map((entry) => [
-        entry.seq,
-        formatTime(entry.time),
-        entry.action,
-        entry.details,
-        entry.hash ? entry.hash.substring(0, 12) + "…" : ""
-    ]);
-    renderWorkspaceTable("journal", rows);
-}
-
-async function refreshWorkspacePage(pageName, force) {
-    const endpoint = workspaceEndpoints[pageName];
-    if (!endpoint) {
-        return;
-    }
-
-    const now = Date.now();
-    if (!force && now - lastWorkspaceRefresh < 5000) {
-        return;
-    }
-    lastWorkspaceRefresh = now;
-    const serial = ++workspaceRequestSerial;
-
-    try {
-        const data = await fetchJSON(endpoint);
-        if (serial !== workspaceRequestSerial || activePage !== pageName) {
-            return;
-        }
-        if (pageName === "requests") {
-            renderRequests(data);
-        } else if (pageName === "sessions") {
-            renderSessions(data);
-        } else if (pageName === "audit") {
-            renderJournal(data);
-        }
-    } catch (error) {
-        if (serial === workspaceRequestSerial && activePage === pageName) {
-            showWorkspaceError(pageName, `Не удалось загрузить данные: ${error.message}`);
-        }
-    }
 }
 
 refresh();

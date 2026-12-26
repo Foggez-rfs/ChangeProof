@@ -264,6 +264,11 @@ button {
     gap: 16px;
 }
 
+.stats-grid--workspace {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    margin-top: 20px;
+}
+
 .stat-card,
 .panel {
     border: 1px solid #253047;
@@ -385,6 +390,10 @@ button {
 
 .state-pending {
     color: #fbbf24;
+}
+
+.state-error {
+    color: #f87171;
 }
 
 .workflow-panel {
