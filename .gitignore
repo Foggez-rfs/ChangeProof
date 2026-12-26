@@ -61,3 +61,7 @@ testdata/snapshots/
 
 # Локальные иллюстрации (не часть проекта)
 /panel-preview.png
+
+# Журнал действий — рабочие данные, не исходники
+/journal.jsonl
+/cmd/changeproof/journal.jsonl

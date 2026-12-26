@@ -2,11 +2,14 @@ package main
 
 import (
 	"bytes"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"changeproof/internal/changes"
+	"changeproof/internal/journal"
 	"changeproof/internal/session"
 )
 
@@ -212,5 +215,92 @@ func TestRequestMentionedInUsage(t *testing.T) {
 
 	if !strings.Contains(stdout.String(), "request") {
 		t.Fatalf("справка должна упоминать request: %s", stdout.String())
+	}
+}
+
+func TestJournalCommandLifecycle(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "journal.jsonl")
+	var stdout, stderr bytes.Buffer
+
+	if code := runJournal([]string{"list", "--file", file}, &stdout, &stderr); code != 0 {
+		t.Fatalf("пустой журнал не ошибка: код %d", code)
+	}
+	if !strings.Contains(stdout.String(), "Журнал пуст") {
+		t.Fatalf("пустой журнал должен объясняться: %s", stdout.String())
+	}
+
+	if _, err := journal.Append(file, "session.start", "web-01"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := journal.Append(file, "request.create", "r-1"); err != nil {
+		t.Fatal(err)
+	}
+
+	stdout.Reset()
+	if code := runJournal([]string{"list", "--file", file}, &stdout, &stderr); code != 0 {
+		t.Fatalf("список должен пройти: код %d", code)
+	}
+	out := stdout.String()
+	if !strings.Contains(out, "session.start") || !strings.Contains(out, "request.create") || !strings.Contains(out, "Записей: 2") {
+		t.Fatalf("в списке должны быть записи: %s", out)
+	}
+
+	stdout.Reset()
+	if code := runJournal([]string{"verify", "--file", file}, &stdout, &stderr); code != 0 {
+		t.Fatalf("verify целого журнала должен пройти: код %d, stderr: %s", code, stderr.String())
+	}
+	if !strings.Contains(stdout.String(), "Журнал цел") {
+		t.Fatalf("verify должен отчитываться: %s", stdout.String())
+	}
+}
+
+func TestJournalVerifyDetectsTampering(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "journal.jsonl")
+	_, _ = journal.Append(file, "a", "")
+	_, _ = journal.Append(file, "b", "")
+
+	data, _ := os.ReadFile(file)
+	if err := os.WriteFile(file, []byte(strings.Replace(string(data), "b", "hacked", 1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var stdout, stderr bytes.Buffer
+
+	if code := runJournal([]string{"verify", "--file", file}, &stdout, &stderr); code != 4 {
+		t.Fatalf("подделанный журнал должен давать код 4, получен %d", code)
+	}
+	if !strings.Contains(stderr.String(), "повреждён") {
+		t.Fatalf("ошибка должна объяснять проблему: %s", stderr.String())
+	}
+}
+
+func TestSessionAndRequestWriteJournal(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "journal.jsonl")
+	previous := journalPath
+	journalPath = file
+	t.Cleanup(func() { journalPath = previous })
+
+	directory := t.TempDir()
+	var stdout, stderr bytes.Buffer
+
+	if code := runSession([]string{"start", "--dir", directory, "--server", "web-01"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("session start должен пройти: код %d", code)
+	}
+	if code := runRequest([]string{"create", "--dir", directory, "--server", "db-01",
+		"--description", "тест", "--change", "a=1=2"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("request create должен пройти: код %d", code)
+	}
+
+	entries, err := journal.Verify(file)
+	if err != nil {
+		t.Fatalf("журнал должен быть целым: %v", err)
+	}
+	if len(entries) != 2 {
+		t.Fatalf("ожидались 2 записи, получено %d", len(entries))
+	}
+	if entries[0].Action != "session.start" || entries[1].Action != "request.create" {
+		t.Fatalf("неожиданные действия: %+v", entries)
+	}
+	if !strings.Contains(entries[0].Details, "web-01") {
+		t.Fatalf("детали должны называть сервер: %q", entries[0].Details)
 	}
 }
