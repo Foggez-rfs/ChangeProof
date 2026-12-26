@@ -173,6 +173,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case "session":
 		return runSession(args[1:], stdout, stderr)
 
+	case "request":
+		return runRequest(args[1:], stdout, stderr)
+
 	default:
 		fmt.Fprintln(stderr, "Неизвестная команда:", args[0])
 		printUsage(stdout)
@@ -191,7 +194,8 @@ func printUsage(output io.Writer) {
 	fmt.Fprintln(output, "  changeproof verify     — проверить подпись и изменения")
 	fmt.Fprintln(output, "  changeproof rotate-key — ротировать пару ключей")
 	fmt.Fprintln(output, "  changeproof collect    — собрать системную информацию (JSON)")
-	fmt.Fprintln(output, "  changeproof session    — сеансы настройки серверов (start/status/end)")
+	fmt.Fprintln(output, "  changeproof session    — сеансы настройки серверов (start/status/capture/compare/end)")
+	fmt.Fprintln(output, "  changeproof request    — заявки на изменения (create/list/show/approve/reject/apply/link)")
 	fmt.Fprintln(output, "  changeproof web        — запустить живую веб-панель")
 	fmt.Fprintln(output, "  changeproof version    — показать версию")
 	fmt.Fprintln(output, "  changeproof help       — показать эту справку")
@@ -203,6 +207,7 @@ func printUsage(output io.Writer) {
 	fmt.Fprintln(output, "  rotate-key: --private-key, --public-key, --backup-dir, --pin-file")
 	fmt.Fprintln(output, "  collect:    --timeout")
 	fmt.Fprintln(output, "  session:    start --server (обязателен), --os, --dir | status [ID] --dir | capture ID --phase before|expected|after --file … --dir | compare ID --dir | end ID --dir")
+	fmt.Fprintln(output, "  request:    create --server --description --change \"ключ=было=станет\" | list | show ID | approve ID | reject ID --reason | apply ID | link ID --session")
 	fmt.Fprintln(output, "  web:        --address, --baseline, --signature, --public-key, --pin-file, --check-interval, --allow-non-loopback, --scope")
 	fmt.Fprintln(output)
 	fmt.Fprintln(output, "Коды выхода verify: 0 — отклонений нет, 3 — обнаружены отклонения (настраивается флагом --fail-on).")
