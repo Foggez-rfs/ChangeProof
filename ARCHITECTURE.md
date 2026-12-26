@@ -138,7 +138,7 @@ ChangeProof состоит из трёх слоёв: CLI (`cmd/changeproof`), д
 | CLI-команды session (start/status/capture/end) | `cmd/changeproof/session_cmd.go` |
 | Заявки на изменения (модели, статусы, хранилище) | `internal/changes/store.go` |
 | CLI-команды request (create/list/show/approve/reject/apply/link) | `cmd/changeproof/request_cmd.go` |
-| Журнал действий: append-only JSONL, цепочка SHA-256, verify | `internal/journal/journal.go`, `cmd/changeproof/journal_cmd.go` |
+| Журнал действий: append-only JSONL, цепочка SHA-256, якорь хвоста, verify | `internal/journal/journal.go`, `cmd/changeproof/journal_cmd.go` |
 | Сбор системной информации | `internal/collectors/system/` (`system_linux.go`, `system_windows.go`) |
 | Атомарная запись, журналы, лимиты, fsync | `internal/filetx/` |
 | Версия программы | `internal/version/version.go` |

@@ -23,7 +23,8 @@ func journalUsage(output io.Writer) {
 	fmt.Fprintln(output, "  --file  путь к журналу (по умолчанию journal.jsonl в текущей директории)")
 	fmt.Fprintln(output)
 	fmt.Fprintln(output, "Команды session и request дописывают в журнал сами; журнал защищён")
-	fmt.Fprintln(output, "цепочкой хешей SHA-256: правка, удаление или вставка строки обнаруживаются.")
+	fmt.Fprintln(output, "цепочкой SHA-256 и якорем хвоста (.head): правка, удаление")
+	fmt.Fprintln(output, "или вставка записи обнаруживаются.")
 }
 
 // runJournal маршрутизирует подкоманды journal.
