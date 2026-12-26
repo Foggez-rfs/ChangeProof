@@ -7,7 +7,6 @@ const REFRESH_INTERVAL_MS = 3000;
 const navigationItems = document.querySelectorAll(".nav-item");
 const pageSections = document.querySelectorAll(".page-section");
 const currentSection = document.getElementById("current-section");
-let activePage = "dashboard";
 
 const sectionNames = {
     dashboard: "Главная панель",
@@ -41,7 +40,6 @@ navigationItems.forEach((item) => {
         }
 
         currentSection.textContent = sectionNames[pageName] || "Раздел";
-        activePage = pageName;
         if (window.ChangeProofWorkspace) {
             window.ChangeProofWorkspace.showPage(pageName);
         }
