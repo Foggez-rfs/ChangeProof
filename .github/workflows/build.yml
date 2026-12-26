@@ -37,7 +37,18 @@ jobs:
         run: go vet ./...
 
       - name: Test with race detector
-        run: go test -race -count=1 ./...
+        run: |
+          log=/tmp/changeproof-test.log
+          if go test -race -count=1 ./... >"$log" 2>&1; then
+            code=0
+          else
+            code=$?
+          fi
+          cat "$log"
+          if [ "$code" -ne 0 ]; then
+            awk '/FAIL|_test\.go:[0-9]+|panic/ { print "::error::" $0 }' "$log"
+          fi
+          exit "$code"
 
   test-windows:
     runs-on: windows-latest
@@ -55,7 +66,18 @@ jobs:
         run: go vet ./...
 
       - name: Test
-        run: go test -count=1 ./...
+        shell: pwsh
+        run: |
+          $log = Join-Path $env:RUNNER_TEMP "changeproof-test.log"
+          go test -count=1 ./... > $log 2>&1
+          $code = $LASTEXITCODE
+          Get-Content $log
+          if ($code -ne 0) {
+            Get-Content $log | Where-Object { $_ -match 'FAIL|_test\.go:\d+|panic' } | ForEach-Object {
+              Write-Host "::error::$_"
+            }
+          }
+          exit $code
 
   build-linux:
     needs: test-linux
